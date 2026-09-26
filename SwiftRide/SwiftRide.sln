@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{21D21EF8-F0BD-4BC2-A199-4F4B7D9632C0}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TripService", "src\TripService\TripService.csproj", "{5B2C15FE-7386-4C1D-8FAC-94D3750CF7E4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MatchingService", "src\MatchingService\MatchingService.csproj", "{9E684B8E-6DBF-4AE9-8B91-353FB6F5FA00}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5B2C15FE-7386-4C1D-8FAC-94D3750CF7E4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5B2C15FE-7386-4C1D-8FAC-94D3750CF7E4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5B2C15FE-7386-4C1D-8FAC-94D3750CF7E4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5B2C15FE-7386-4C1D-8FAC-94D3750CF7E4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9E684B8E-6DBF-4AE9-8B91-353FB6F5FA00}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9E684B8E-6DBF-4AE9-8B91-353FB6F5FA00}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9E684B8E-6DBF-4AE9-8B91-353FB6F5FA00}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9E684B8E-6DBF-4AE9-8B91-353FB6F5FA00}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{5B2C15FE-7386-4C1D-8FAC-94D3750CF7E4} = {21D21EF8-F0BD-4BC2-A199-4F4B7D9632C0}
+		{9E684B8E-6DBF-4AE9-8B91-353FB6F5FA00} = {21D21EF8-F0BD-4BC2-A199-4F4B7D9632C0}
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,8 @@
+namespace SwiftRide.Events;
+
+public class DriverMatchedEvent
+{
+    public Guid TripId { get; set; }
+    public string DriverId { get; set; } = string.Empty;
+    public string DriverName { get; set; } = string.Empty;
+}
