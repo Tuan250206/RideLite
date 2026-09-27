@@ -19,15 +19,14 @@ public class TripsController : ControllerBase
         _publishEndpoint = publishEndpoint;
     }
 
+    // 1. API Đặt xe (POST /api/trips)
     [HttpPost]
     public async Task<IActionResult> CreateTrip(string riderId, string pickup, string dropoff)
     {
         var trip = new Trip(riderId, pickup, dropoff);
 
-        // Lưu vào MongoDB vĩnh viễn
         await _mongoDbService.CreateTripAsync(trip);
 
-        // Bắn Event TripCreatedEvent lên RabbitMQ
         await _publishEndpoint.Publish(new TripCreatedEvent
         {
             TripId = trip.Id,
@@ -39,6 +38,7 @@ public class TripsController : ControllerBase
         return Ok(new { trip.Id, trip.Status, trip.PickupLocation, trip.DropoffLocation });
     }
 
+    // Lấy thông tin chuyến đi theo ID
     [HttpGet("{id}")]
     public async Task<IActionResult> GetTripById(Guid id)
     {
@@ -48,45 +48,72 @@ public class TripsController : ControllerBase
         return Ok(trip);
     }
 
-    // 1. API Bắt đầu chuyến đi
-    [HttpPost("{id}/start")]
-    public async Task<IActionResult> StartTrip(Guid id)
+    // 2. API Tài xế chấp nhận chuyến (POST /api/trips/{id}/accept)
+    [HttpPost("{id}/accept")]
+    public async Task<IActionResult> AcceptTrip(Guid id, string driverId, string driverName)
     {
         var trip = await _mongoDbService.GetTripByIdAsync(id);
         if (trip == null) return NotFound("Không tìm thấy chuyến đi!");
 
-        if (trip.Status != "Matched")
-            return BadRequest("Chuyến đi chỉ có thể bắt đầu khi đã được ghép tài xế!");
+        try
+        {
+            trip.AcceptTrip(driverId, driverName);
+            await _mongoDbService.UpdateTripAsync(trip);
 
-        trip.StartTrip();
-        await _mongoDbService.UpdateTripAsync(trip);
-
-        return Ok(new { Message = "Chuyến đi đã bắt đầu!", trip.Id, trip.Status });
+            return Ok(new { Message = "Tài xế đã nhận chuyến!", trip.Id, trip.Status, trip.DriverId });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
-    // 2. API Hoàn thành chuyến đi
-    [HttpPost("{id}/complete")]
-    public async Task<IActionResult> CompleteTrip(Guid id)
+    // 3. API Đón khách (POST /api/trips/{id}/pickup)
+    [HttpPost("{id}/pickup")]
+    public async Task<IActionResult> PickupRider(Guid id)
     {
         var trip = await _mongoDbService.GetTripByIdAsync(id);
         if (trip == null) return NotFound("Không tìm thấy chuyến đi!");
 
-        if (trip.Status != "InProgress")
-            return BadRequest("Chuyến đi chỉ có thể hoàn thành khi đang chạy (InProgress)!");
-
-        trip.CompleteTrip();
-        await _mongoDbService.UpdateTripAsync(trip);
-
-        // Bắn Event thông báo Hoàn thành chuyến để MatchingService giải phóng tài xế
-        if (!string.IsNullOrEmpty(trip.DriverId))
+        try
         {
-            await _publishEndpoint.Publish(new TripCompletedEvent
-            {
-                TripId = trip.Id,
-                DriverId = trip.DriverId
-            });
-        }
+            trip.PickupRider();
+            await _mongoDbService.UpdateTripAsync(trip);
 
-        return Ok(new { Message = "Chuyến đi đã hoàn thành!", trip.Id, trip.Status });
+            return Ok(new { Message = "Đã đón khách thành công!", trip.Id, trip.Status });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    // 4. API Trả khách / Hoàn thành (POST /api/trips/{id}/dropoff)
+    [HttpPost("{id}/dropoff")]
+    public async Task<IActionResult> DropoffRider(Guid id)
+    {
+        var trip = await _mongoDbService.GetTripByIdAsync(id);
+        if (trip == null) return NotFound("Không tìm thấy chuyến đi!");
+
+        try
+        {
+            trip.CompleteTrip();
+            await _mongoDbService.UpdateTripAsync(trip);
+
+            if (!string.IsNullOrEmpty(trip.DriverId))
+            {
+                await _publishEndpoint.Publish(new TripCompletedEvent
+                {
+                    TripId = trip.Id,
+                    DriverId = trip.DriverId
+                });
+            }
+
+            return Ok(new { Message = "Chuyến đi đã hoàn thành!", trip.Id, trip.Status });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 }

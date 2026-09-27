@@ -25,17 +25,15 @@ public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
         _logger.LogInformation("Trip ID: {TripId}", message.TripId);
         _logger.LogInformation("Tài xế: {DriverName} ({DriverId})", message.DriverName, message.DriverId);
 
-        // Lấy trip từ MongoDB
         var trip = await _mongoDbService.GetTripByIdAsync(message.TripId);
         if (trip != null)
         {
-            // Cập nhật thông tin tài xế và chuyển trạng thái sang Matched
-            trip.AssignDriver(message.DriverId, message.DriverName);
+            // Cập nhật tài xế VÀ chuyển trạng thái sang AcceptedState qua State Pattern
+            trip.AcceptTrip(message.DriverId, message.DriverName);
 
-            // Lưu lại vào MongoDB
             await _mongoDbService.UpdateTripAsync(trip);
 
-            _logger.LogInformation("-> [MongoDB] Đã lưu Trip {TripId} sang trạng thái MATCHED vĩnh viễn!", trip.Id);
+            _logger.LogInformation("-> [MongoDB] Đã lưu Trip {TripId} sang trạng thái ACCEPTED ({Status})!", trip.Id, trip.Status);
         }
         else
         {
