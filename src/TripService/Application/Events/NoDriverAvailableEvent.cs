@@ -1,4 +1,4 @@
-namespace SwiftRide.Events;
+namespace TripService.Application.Events;
 
 public class NoDriverAvailableEvent
 {

@@ -1,9 +1,5 @@
-using MongoDB.Bson.Serialization.Attributes;
-
 namespace TripService.Domain;
 
-// BsonKnownTypes giúp MongoDB Serialize/Deserialize đúng Class con kế thừa
-[BsonKnownTypes(typeof(RequestedState), typeof(AcceptedState), typeof(PickedUpState), typeof(CompletedState), typeof(CancelledState))]
 public abstract class TripState
 {
     public abstract string Name { get; }
@@ -19,6 +15,17 @@ public abstract class TripState
 
     public virtual TripState Cancel()
         => throw new InvalidOperationException($"Không thể hủy chuyến đi ở trạng thái {Name}.");
+
+    // Hàm chuyển đổi từ tên string trong DB ngược lại đối tượng State tương ứng
+    public static TripState FromStatusName(string statusName) => statusName switch
+    {
+        "Requested" => new RequestedState(),
+        "Accepted" => new AcceptedState(),
+        "PickedUp" => new PickedUpState(),
+        "Completed" => new CompletedState(),
+        "Cancelled" => new CancelledState(),
+        _ => new RequestedState()
+    };
 }
 
 // 1. Rider gửi yêu cầu
@@ -47,7 +54,7 @@ public sealed class PickedUpState : TripState
     public override TripState Complete() => new CompletedState();
 }
 
-// 4. Đã trả khách & Hoàn thành thanh toán
+// 4. Đã trả khách & Hoàn thành
 public sealed class CompletedState : TripState
 {
     public override string Name => "Completed";
