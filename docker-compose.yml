@@ -4,6 +4,7 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: rabbitmq-swiftride
+    restart: unless-stopped
     ports:
       - "5672:5672"     
       - "15672:15672"   
@@ -11,5 +12,11 @@ services:
   mongodb:
     image: mongo:latest
     container_name: mongodb-swiftride
+    restart: unless-stopped
     ports:
-      - "27017:27017"   # Cổng CSDL MongoDB
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+volumes:
+  mongo_data:
