@@ -11,8 +11,8 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
     private readonly ILogger<TripCreatedConsumer> _logger;
 
     public TripCreatedConsumer(
-        MongoDbService mongoDbService, 
-        IPublishEndpoint publishEndpoint, 
+        MongoDbService mongoDbService,
+        IPublishEndpoint publishEndpoint,
         ILogger<TripCreatedConsumer> logger)
     {
         _mongoDbService = mongoDbService;
@@ -23,35 +23,37 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
     public async Task Consume(ConsumeContext<TripCreatedEvent> context)
     {
         var message = context.Message;
+
         _logger.LogInformation("============================================");
-        _logger.LogInformation("[MatchingService] Xử lý TripCreatedEvent cho TripId: {TripId}", message.TripId);
+        _logger.LogInformation(
+            "[MatchingService] Xử lý TripCreatedEvent | TripId: {TripId} | Lat: {Lat}, Lng: {Lng}",
+            message.TripId, message.PickupLatitude, message.PickupLongitude);
 
-        // Tìm tài xế rảnh trong MongoDB
-        var availableDrivers = await _mongoDbService.GetAvailableDriversAsync();
+        // Tìm tài xế GẦN NHẤT đang rảnh
+        var driver = await _mongoDbService.FindNearestDriverAsync(
+            message.PickupLatitude,
+            message.PickupLongitude);
 
-        if (availableDrivers != null && availableDrivers.Any())
+        if (driver is not null)
         {
-            // Lấy tài xế đầu tiên từ danh sách
-            var availableDriver = availableDrivers.First();
+            // Khóa tài xế → Busy
+            await _mongoDbService.UpdateDriverAvailabilityAsync(driver.DriverId, false);
 
-            // Khoá trạng thái tài xế sang BẬN
-            await _mongoDbService.UpdateDriverAvailabilityAsync(availableDriver.DriverId, false);
+            _logger.LogInformation(
+                "-> Tìm thấy tài xế gần nhất: {DriverName} ({DriverId})",
+                driver.FullName, driver.DriverId);
 
-            _logger.LogInformation("-> Tìm thấy tài xế: {DriverName} ({DriverId})", availableDriver.Name, availableDriver.DriverId);
-
-            // Bắn event ghép thành công
             await _publishEndpoint.Publish(new DriverMatchedEvent
             {
                 TripId = message.TripId,
-                DriverId = availableDriver.DriverId,
-                DriverName = availableDriver.Name
+                DriverId = driver.DriverId,
+                DriverName = driver.FullName
             });
         }
         else
         {
-            _logger.LogWarning("-> [WARNING] KHÔNG TÌM THẤY TÀI XẾ RẢNH NÀO!");
+            _logger.LogWarning("-> [WARNING] Không tìm thấy tài xế rảnh gần điểm đón!");
 
-            // Bắn event báo không tìm thấy tài xế
             await _publishEndpoint.Publish(new NoDriverAvailableEvent
             {
                 TripId = message.TripId

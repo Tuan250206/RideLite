@@ -6,13 +6,18 @@ using Microsoft.OpenApi.Models;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+// Đăng ký cấu hình MongoDB
+builder.Services.Configure<MongoDbSettings>(
+    builder.Configuration.GetSection("MongoDbSettings"));
+
 builder.Services.AddSingleton<MongoDbService>();
+builder.Services.AddSingleton<MatchingAttemptService>();
 
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<TripCreatedConsumer>();
-
     x.AddConsumer<TripCompletedConsumer>();
+    x.AddConsumer<DriverRejectedConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -26,11 +31,15 @@ builder.Services.AddMassTransit(x =>
         {
             e.ConfigureConsumer<TripCreatedConsumer>(context);
         });
-    
-        // Đăng ký Endpoint nhận tin nhắn Hoàn thành chuyến
+
         cfg.ReceiveEndpoint("trip-completed-queue", e =>
         {
             e.ConfigureConsumer<TripCompletedConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint("driver-rejected-queue", e =>
+        {
+            e.ConfigureConsumer<DriverRejectedConsumer>(context);
         });
     });
 });
