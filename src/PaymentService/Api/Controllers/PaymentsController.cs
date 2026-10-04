@@ -18,13 +18,62 @@ public class PaymentsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> ProcessPayment([FromForm] PaymentRequestDto request)
     {
-        var result = await _paymentService.ProcessTripPaymentAsync(request);
-
-        if (result.Status == "FAILED")
+        try
         {
-            return BadRequest(result);
-        }
+            var result = await _paymentService.ProcessTripPaymentAsync(request);
 
-        return Ok(result);
+            if (result.Status == "FAILED")
+            {
+                return BadRequest(result);
+            }
+
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new
+            {
+                message = ex.Message
+            });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new
+            {
+                message = ex.Message
+            });
+        }
+    }
+    
+    [HttpPost("{paymentId:guid}/refund")]
+    public async Task<IActionResult> RefundPayment(Guid paymentId)
+    {
+        try
+        {
+            var result = await _paymentService.RefundAsync(paymentId);
+
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new
+            {
+                message = ex.Message
+            });
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(StatusCodes.Status501NotImplemented, new
+            {
+                message = ex.Message
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new
+            {
+                message = ex.Message
+            });
+        }
     }
 }
