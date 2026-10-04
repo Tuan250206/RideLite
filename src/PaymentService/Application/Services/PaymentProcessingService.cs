@@ -28,6 +28,11 @@ public class PaymentProcessingService : IPaymentService
     }
     public async Task<PaymentResponseDto> ProcessTripPaymentAsync(PaymentRequestDto request)
     {
+        if (request.TripId == Guid.Empty)
+        {
+            throw new ArgumentException("TripId không hợp lệ.");
+        }
+
         if (request.Amount <= 0)
         {
             throw new ArgumentException("Số tiền chuyến đi phải lớn hơn 0.");
