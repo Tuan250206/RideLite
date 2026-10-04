@@ -28,6 +28,31 @@ public class PaymentProcessingService : IPaymentService
     }
     public async Task<PaymentResponseDto> ProcessTripPaymentAsync(PaymentRequestDto request)
     {
+        if (request.Amount <= 0)
+        {
+            throw new ArgumentException("Số tiền chuyến đi phải lớn hơn 0.");
+        }
+
+        if (request.TipAmount < 0)
+        {
+            throw new ArgumentException("Tiền tip không được nhỏ hơn 0.");
+        }
+
+        if (request.RiderId == Guid.Empty)
+        {
+            throw new ArgumentException("RiderId không hợp lệ.");
+        }
+
+        if (request.DriverId == Guid.Empty)
+        {
+            throw new ArgumentException("DriverId không hợp lệ.");
+        }
+
+        if (request.RiderId == request.DriverId)
+        {
+            throw new ArgumentException("Rider và driver không được trùng nhau.");
+        }
+
         string idempotencyKey = $"TRIP_PAYMENT_{request.TripId}";
         // 1. Kiểm tra Idempotency chống trừ tiền 2 lần
         var existingPayment = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey);
@@ -112,7 +137,7 @@ public class PaymentProcessingService : IPaymentService
         {
             PaymentId = Guid.NewGuid(),
             TripId = request.TripId,
-            Amount = request.Amount,
+            Amount = request.Amount + request.TipAmount,
             PaymentMethod = "WALLET",
             Status = "SUCCESS",
             IdempotencyKey = idempotencyKey,
@@ -176,6 +201,12 @@ public class PaymentProcessingService : IPaymentService
         decimal driverTotalReceive,
         decimal platformFee)
     {
+        if (string.IsNullOrWhiteSpace(request.PaymentToken))
+        {
+            throw new ArgumentException(
+                "Thanh toán bằng thẻ phải có payment token.");
+        }
+
        // 1. Lấy thông tin ví tài xế để cộng tiền
         var driverAccount = await _paymentAccountRepo.GetByOwnerIdAsync(request.DriverId);
         if (driverAccount == null)
@@ -187,7 +218,7 @@ public class PaymentProcessingService : IPaymentService
 
         // 2. Giả lập trừ tiền thẻ qua cổng thanh toán (Card Payment Gateway)
         // Tạm thời cho mặc định là thanh toán thẻ thành công
-        bool isCardSuccess = await _paymentGateway.ChargeCardAsync(request.RiderId, request.Amount + request.TipAmount);
+        bool isCardSuccess = await _paymentGateway.ChargeCardAsync(request.PaymentToken, request.Amount + request.TipAmount);
 
         if (!isCardSuccess)
         {
@@ -235,7 +266,7 @@ public class PaymentProcessingService : IPaymentService
         {
             EntryId = Guid.NewGuid(),
             PaymentId = successPayment.PaymentId,
-            FromAccountId = Guid.Empty,
+            FromAccountId = SystemConstants.CardGatewayAccountId,
             ToAccountId = driverAccount.AccountId,
             Amount = driverTripFare,
             Description = $"Thanh toán thẻ cuốc xe {request.TripId} vào ví tài xế (80%)",
@@ -249,7 +280,7 @@ public class PaymentProcessingService : IPaymentService
             {
                 EntryId = Guid.NewGuid(),
                 PaymentId = successPayment.PaymentId,
-                FromAccountId = Guid.Empty,
+                FromAccountId = SystemConstants.CardGatewayAccountId,
                 ToAccountId = driverAccount.AccountId,
                 Amount = request.TipAmount,
                 Description = $"Tiền boa (Tip) thẻ cuốc xe {request.TripId} vào ví tài xế",
@@ -262,7 +293,7 @@ public class PaymentProcessingService : IPaymentService
         {
             EntryId = Guid.NewGuid(),
             PaymentId = successPayment.PaymentId,
-            FromAccountId = Guid.Empty,
+            FromAccountId = SystemConstants.CardGatewayAccountId,
             ToAccountId = systemAccount.AccountId,
             Amount = platformFee,
             Description = $"Phí nền tảng cuốc xe {request.TripId} qua thẻ (20%)",
@@ -277,5 +308,156 @@ public class PaymentProcessingService : IPaymentService
             "Thanh toán qua thẻ thành công."
         );
     }
+    public async Task<PaymentResponseDto> RefundAsync(Guid paymentId)
+    {
+        var payment = await _paymentRepo.GetByIdAsync(paymentId);
 
+        if (payment == null)
+        {
+            throw new KeyNotFoundException(
+                "Không tìm thấy giao dịch thanh toán.");
+        }
+
+        if (payment.Status == "REFUNDED")
+        {
+            throw new InvalidOperationException(
+                "Giao dịch này đã được hoàn tiền trước đó.");
+        }
+
+        if (payment.Status != "SUCCESS")
+        {
+            throw new InvalidOperationException(
+                "Chỉ giao dịch SUCCESS mới được hoàn tiền.");
+        }
+
+        var ledgerEntries = (
+            await _ledgerRepo.GetByPaymentIdAsync(paymentId))
+            .Where(entry =>
+                entry.Description == null ||
+                !entry.Description.StartsWith("Hoàn tiền"))
+            .ToList();
+
+        if (ledgerEntries.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "Không tìm thấy ledger của giao dịch.");
+        }
+
+        foreach (var entry in ledgerEntries)
+        {
+            if (payment.PaymentMethod == "CARD")
+            {
+                var creditedAccount =
+                    await _paymentAccountRepo.GetByIdAsync(
+                        entry.ToAccountId);
+
+                if (creditedAccount == null)
+                {
+                    throw new KeyNotFoundException(
+                        $"Không tìm thấy tài khoản nhận tiền " +
+                        $"{entry.ToAccountId} trong ledger.");
+                }
+            }
+            else
+            {
+                var fromAccount =
+                    await _paymentAccountRepo.GetByIdAsync(
+                        entry.FromAccountId);
+
+                var toAccount =
+                    await _paymentAccountRepo.GetByIdAsync(
+                        entry.ToAccountId);
+
+                if (fromAccount == null || toAccount == null)
+                {
+                    throw new KeyNotFoundException(
+                        $"Không tìm thấy account trong ledger. " +
+                        $"From: {entry.FromAccountId}, " +
+                        $"To: {entry.ToAccountId}");
+                }
+            }
+        }
+
+        if (payment.PaymentMethod == "CARD")
+        {
+            var refundSuccess =
+                await _paymentGateway.RefundCardAsync(
+                    payment.PaymentId,
+                    payment.Amount);
+
+            if (!refundSuccess)
+            {
+                throw new InvalidOperationException(
+                    "Cổng thanh toán thẻ hoàn tiền thất bại.");
+            }
+        }
+
+        foreach (var entry in ledgerEntries)
+        {
+            if (payment.PaymentMethod == "CARD")
+            {
+                var creditedAccount =
+                    await _paymentAccountRepo.GetByIdAsync(
+                        entry.ToAccountId);
+
+                if (creditedAccount == null)
+                {
+                    throw new KeyNotFoundException(
+                        $"Không tìm thấy tài khoản nhận tiền " +
+                        $"{entry.ToAccountId} trong ledger.");
+                }
+
+                await _paymentAccountRepo.UpdateBalanceAsync(
+                    creditedAccount.AccountId,
+                    creditedAccount.Balance - entry.Amount);
+            }
+            else
+            {
+                var fromAccount =
+                    await _paymentAccountRepo.GetByIdAsync(entry.FromAccountId);
+
+                var toAccount =
+                    await _paymentAccountRepo.GetByIdAsync(entry.ToAccountId);
+
+                if (fromAccount == null || toAccount == null)
+                {
+                    throw new KeyNotFoundException(
+                        $"Không tìm thấy tài khoản trong ledger. " +
+                        $"FromAccountId: {entry.FromAccountId}, " +
+                        $"ToAccountId: {entry.ToAccountId}");
+                }
+
+                await _paymentAccountRepo.UpdateBalanceAsync(
+                    fromAccount.AccountId,
+                    fromAccount.Balance + entry.Amount);
+
+                await _paymentAccountRepo.UpdateBalanceAsync(
+                    toAccount.AccountId,
+                    toAccount.Balance - entry.Amount);
+            }
+
+            await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
+            {
+                EntryId = Guid.NewGuid(),
+                PaymentId = payment.PaymentId,
+                FromAccountId = entry.ToAccountId,
+                ToAccountId = entry.FromAccountId,
+                Amount = entry.Amount,
+                Description = $"Hoàn tiền cho giao dịch {payment.PaymentId}",
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
+        await _paymentRepo.UpdateStatusAsync(
+            payment.PaymentId,
+            "REFUNDED");
+
+        return new PaymentResponseDto(
+            payment.PaymentId,
+            payment.TripId,
+            payment.Amount,
+            "REFUNDED",
+            "Hoàn tiền thành công."
+        );
+    }
 }

@@ -2,5 +2,6 @@ namespace PaymentService.Application.Interfaces;
 
 public interface IPaymentGateway
 {
-    Task<bool> ChargeCardAsync(Guid riderId, decimal amount);
+    Task<bool> ChargeCardAsync(string paymentToken, decimal amount);
+    Task<bool> RefundCardAsync(Guid paymentId, decimal amount);
 }

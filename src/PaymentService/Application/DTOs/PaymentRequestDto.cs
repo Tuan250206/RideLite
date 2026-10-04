@@ -8,5 +8,6 @@ public record PaymentRequestDto(
     Guid DriverId,
     decimal Amount,
     PaymentMethod Method,
-    decimal TipAmount = 0m
+    decimal TipAmount = 0m,
+    string? PaymentToken = null
 );
