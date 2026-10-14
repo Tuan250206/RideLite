@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwiftRide - Đã tìm thấy tài xế</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <main class="container rider-page" style="text-align: center;">
+    <nav class="page-nav" aria-label="Điều hướng">
+      <span class="page-nav-current">Người đi xe</span>
+      <a href="home.html">Chọn khu vực</a>
+    </nav>
+    <p class="eyebrow">SWIFTRIDE · RIDER</p>
+    <h1 style="color: #00b14f;">Đã tìm thấy tài xế!</h1>
+    <p class="subtitle">Tài xế đang đến đón bạn</p>
+
+    <div id="driverInfo" style="margin-top: 24px; text-align: left; background: #f8f9fa; padding: 20px; border-radius: 12px;">
+      <p><strong>Tên tài xế:</strong> <span id="driverName">Chưa có thông tin</span></p>
+      <p><strong>Biển số:</strong> <span id="licensePlate">—</span></p>
+      <p><strong>Loại xe:</strong> <span id="vehicleType">—</span></p>
+      <p><strong>TripId:</strong> <span id="tripId">—</span></p>
+      <p id="driverInfoStatus" role="status" aria-live="polite"></p>
+    </div>
+
+    <button class="btn-primary" style="margin-top: 24px;" onclick="window.location.href='index.html'">
+      Về trang chủ
+    </button>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script>
+    async function showMatchedTrip() {
+      const trip = JSON.parse(localStorage.getItem("matchedTrip") || "{}");
+      const status = document.getElementById("driverInfoStatus");
+
+      document.getElementById("tripId").innerText = trip.tripId || "—";
+
+      if (!trip.driverId) {
+        document.getElementById("driverName").innerText = "Chưa có thông tin";
+        document.getElementById("licensePlate").innerText = "Chưa có thông tin";
+        document.getElementById("vehicleType").innerText =
+          trip.vehicleType || "Chưa có thông tin";
+        status.innerText = "Không tìm thấy mã tài xế trong thông tin chuyến đi.";
+        return;
+      }
+
+      try {
+        const driver = await getDriver(trip.driverId);
+        document.getElementById("driverName").innerText =
+          driver.fullName || "Chưa có thông tin";
+        document.getElementById("licensePlate").innerText =
+          driver.licensePlate || "Chưa có thông tin";
+        document.getElementById("vehicleType").innerText =
+          driver.vehicleType || trip.vehicleType || "Chưa có thông tin";
+        status.innerText = "";
+      } catch (error) {
+        console.error("Lỗi tải thông tin tài xế:", error);
+        document.getElementById("driverName").innerText = trip.driverId;
+        document.getElementById("licensePlate").innerText = "Chưa có thông tin";
+        document.getElementById("vehicleType").innerText =
+          trip.vehicleType || "Chưa có thông tin";
+        status.innerText =
+          "Đã ghép tài xế nhưng tải thông tin chi tiết thất bại.";
+      }
+    }
+
+    showMatchedTrip();
+  </script>
+</body>
+</html>

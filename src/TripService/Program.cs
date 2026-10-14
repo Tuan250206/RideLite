@@ -1,27 +1,61 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using TripService.Application.Interfaces;
+using TripService.Infrastructure.Consumers;
 using TripService.Infrastructure.Outbox;
 using TripService.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Thêm Controllers
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 
-// 2. Đăng ký DbContext (Dùng SQL Server)
 builder.Services.AddDbContext<TripDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection") 
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection")
         ?? @"Server=.\SQLEXPRESS01;Database=TripDb;Trusted_Connection=True;TrustServerCertificate=True;"));
 
-// 3. Đăng ký Repository
 builder.Services.AddScoped<ITripRepository, TripRepository>();
-
-// 4. Đăng ký Outbox Worker chạy ngầm đẩy tin nhắn sang RabbitMQ
 builder.Services.AddHostedService<OutboxPublisherWorker>();
+
+builder.Services.AddMassTransit(x =>
+{
+    x.AddConsumer<DriverMatchedConsumer>();
+    x.AddConsumer<NoDriverAvailableConsumer>();
+
+    x.UsingRabbitMq((context, cfg) =>
+    {
+        cfg.Host("127.0.0.1", "/", h =>
+        {
+            h.Username("guest");
+            h.Password("guest");
+        });
+
+        cfg.UseRawJsonDeserializer(RawSerializerOptions.All);
+
+        cfg.ReceiveEndpoint("trip-service-driver-matched", e =>
+        {
+            e.ConfigureConsumer<DriverMatchedConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint("trip-service-no-driver-available", e =>
+        {
+            e.ConfigureConsumer<NoDriverAvailableConsumer>(context);
+        });
+    });
+});
+
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
 
 var app = builder.Build();
 
+app.UseCors();
 app.UseAuthorization();
 app.MapControllers();
 

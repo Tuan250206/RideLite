@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwiftRide - Tài xế</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    body { align-items: flex-start; padding: 16px; }
+    .container { max-width: 400px; margin: 12px auto; padding: 20px; }
+    h1 { font-size: 22px; }
+    .invite-box {
+      background: #f0faf4;
+      border: 1px solid #c8e6d0;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 16px 0;
+      text-align: left;
+    }
+    .invite-box p { margin: 6px 0; font-size: 14px; }
+    .btn-row { display: flex; gap: 10px; margin-top: 12px; }
+    .btn-accept {
+      flex: 1;
+      padding: 14px;
+      background: #00b14f;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-reject {
+      flex: 1;
+      padding: 14px;
+      background: #e74c3c;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-accept:disabled, .btn-reject:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <main class="container driver-page">
+    <nav class="page-nav" aria-label="Điều hướng">
+      <span class="page-nav-current">Tài xế</span>
+      <a href="home.html">Chọn khu vực</a>
+    </nav>
+    <p class="eyebrow">SWIFTRIDE · DRIVER</p>
+    <h1>Khu vực tài xế</h1>
+    <p class="subtitle">Nhận hoặc từ chối chuyến</p>
+
+    <div class="form-group">
+      <label for="driverId">Driver ID</label>
+      <input id="driverId" placeholder="Nhập Driver ID của tài xế">
+    </div>
+    <div class="form-group">
+      <label for="tripId">Trip ID được đề xuất</label>
+      <input id="tripId" placeholder="Dán TripId từ chuyến vừa match">
+    </div>
+
+    <button id="loadInviteButton" class="btn-primary" onclick="loadInvite()">Hiện lời mời</button>
+
+    <section id="invite" class="invite-box" style="display: none;" aria-live="polite">
+      <p><strong>Lời mời chuyến mới</strong></p>
+      <p>TripId: <span id="showTripId">—</span></p>
+      <p>Tài xế: <span id="showDriverId">—</span></p>
+      <p>Điểm đón: gần vị trí của bạn</p>
+
+      <div class="btn-row">
+        <button class="btn-accept" id="btnAccept" onclick="acceptTrip()">Nhận</button>
+        <button class="btn-reject" id="btnReject" onclick="rejectTrip()">Từ chối</button>
+      </div>
+    </section>
+
+    <p id="status" class="status"></p>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script>
+    const DRIVER_POLL_INTERVAL = 2000;
+    let invitePollingId;
+    let isLoadingInvite = false;
+    let isActionInProgress = false;
+    let rejectedDriverId = null;
+
+    const tripIdInput = document.getElementById("tripId");
+    const driverIdInput = document.getElementById("driverId");
+    const status = document.getElementById("status");
+    const invite = document.getElementById("invite");
+    const btnAccept = document.getElementById("btnAccept");
+    const btnReject = document.getElementById("btnReject");
+
+    function setStatus(message, type = "loading") {
+      status.textContent = message;
+      status.className = `status ${type}`;
+    }
+
+    function startInvitePolling() {
+      if (invitePollingId) return;
+
+      invitePollingId = setInterval(() => loadInvite(true), DRIVER_POLL_INTERVAL);
+    }
+
+    function stopInvitePolling() {
+      clearInterval(invitePollingId);
+      invitePollingId = null;
+    }
+
+    async function loadInvite(silent = false) {
+      if (isLoadingInvite || isActionInProgress) return;
+
+      const tripId = tripIdInput.value.trim();
+      const enteredDriverId = driverIdInput.value.trim();
+
+      if (!tripId) {
+        if (!silent) setStatus("Nhập Trip ID để kiểm tra lời mời.", "error");
+        return;
+      }
+
+      isLoadingInvite = true;
+      if (!silent) {
+        document.getElementById("loadInviteButton").disabled = true;
+        setStatus("Đang kiểm tra lời mời...");
+      }
+
+      try {
+        const trip = await getTrip(tripId);
+        if (trip.status !== "Requested") {
+          invite.style.display = "none";
+          stopInvitePolling();
+          setStatus(
+            trip.status === "Accepted"
+              ? "Chuyến đã được tài xế nhận."
+              : `Chuyến không còn chờ tài xế. Trạng thái: ${trip.status}.`,
+            trip.status === "Accepted" ? "success" : "error"
+          );
+          return;
+        }
+
+        if (!trip.driverId) {
+          invite.style.display = "none";
+          setStatus("Chưa có tài xế được đề xuất. Đang tự kiểm tra lại...");
+          startInvitePolling();
+          return;
+        }
+
+        if (rejectedDriverId &&
+            trip.driverId.toLowerCase() === rejectedDriverId.toLowerCase()) {
+          setStatus("Đã gửi từ chối. Đang chờ hệ thống đề xuất tài xế tiếp theo...");
+          startInvitePolling();
+          return;
+        }
+
+        const assignmentChanged = Boolean(
+          enteredDriverId &&
+          trip.driverId.toLowerCase() !== enteredDriverId.toLowerCase()
+        );
+        if (assignmentChanged) {
+          rejectedDriverId = null;
+        }
+
+        driverIdInput.value = trip.driverId;
+        localStorage.setItem("pendingDriverInvite", JSON.stringify({
+          tripId: trip.tripId,
+          driverId: trip.driverId
+        }));
+        document.getElementById("showTripId").textContent = trip.tripId;
+        document.getElementById("showDriverId").textContent = trip.driverId;
+        invite.style.display = "block";
+        btnAccept.disabled = false;
+        btnReject.disabled = false;
+        setStatus(
+          assignmentChanged
+            ? `Chuyến đã được chuyển sang tài xế ${trip.driverId}. Lời mời đã cập nhật.`
+            : "Có lời mời chuyến — chọn Nhận hoặc Từ chối",
+          assignmentChanged ? "success" : "loading"
+        );
+        startInvitePolling();
+      } catch (error) {
+        setStatus(
+          `Lỗi kiểm tra lời mời: ${error.message}`,
+          "error"
+        );
+      } finally {
+        isLoadingInvite = false;
+        document.getElementById("loadInviteButton").disabled = false;
+      }
+    }
+
+    async function acceptTrip() {
+      const tripId = document.getElementById("tripId").value.trim();
+      const driverId = document.getElementById("driverId").value.trim();
+      isActionInProgress = true;
+      btnAccept.disabled = true;
+      btnReject.disabled = true;
+
+      setStatus("Đang gửi xác nhận nhận chuyến...");
+
+      try {
+        await acceptTripForDriver(tripId, driverId);
+        localStorage.removeItem("pendingDriverInvite");
+        stopInvitePolling();
+        setStatus("Đã nhận chuyến. TripService đã cập nhật trạng thái.", "success");
+      } catch (error) {
+        setStatus("Lỗi: " + error.message, "error");
+        btnAccept.disabled = false;
+        btnReject.disabled = false;
+      } finally {
+        isActionInProgress = false;
+      }
+    }
+
+    async function rejectTrip() {
+      const tripId = document.getElementById("tripId").value.trim();
+      const driverId = document.getElementById("driverId").value.trim();
+      isActionInProgress = true;
+      btnAccept.disabled = true;
+      btnReject.disabled = true;
+      setStatus("Đang gửi từ chối...");
+
+      try {
+        const trip = await getTrip(tripId);
+        if (String(trip.driverId).toLowerCase() !== driverId.toLowerCase() ||
+            trip.status !== "Requested") {
+          throw new Error("Chuyến này không còn được đề xuất cho tài xế này.");
+        }
+
+        await rejectDriver(
+          tripId,
+          driverId,
+          trip.pickupLat,
+          trip.pickupLng
+        );
+        localStorage.removeItem("pendingDriverInvite");
+        rejectedDriverId = driverId;
+        setStatus("Đã từ chối. Đang chờ hệ thống đề xuất tài xế tiếp theo...", "success");
+        startInvitePolling();
+      } catch (err) {
+        setStatus("Lỗi: " + err.message, "error");
+        btnAccept.disabled = false;
+        btnReject.disabled = false;
+      } finally {
+        isActionInProgress = false;
+      }
+    }
+
+    const savedInvite = JSON.parse(
+      localStorage.getItem("pendingDriverInvite") || "{}"
+    );
+    if (savedInvite.tripId) {
+      tripIdInput.value = savedInvite.tripId;
+      if (savedInvite.driverId) driverIdInput.value = savedInvite.driverId;
+      loadInvite();
+    }
+  </script>
+</body>
+</html>

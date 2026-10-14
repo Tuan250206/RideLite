@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwiftRide - Thêm tài xế</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    body {
+      align-items: flex-start;
+      padding: 16px;
+    }
+    .container {
+      max-width: 400px;
+      padding: 20px;
+      margin: 12px auto;
+    }
+    h1 { font-size: 22px; margin-bottom: 2px; }
+    .subtitle { margin-bottom: 14px; font-size: 13px; }
+    .form-group { margin-bottom: 10px; }
+    .form-group label {
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    .form-group input {
+      padding: 8px 10px;
+      font-size: 14px;
+      margin-bottom: 0;
+    }
+    .coords { gap: 6px; }
+    .nav {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .nav a {
+      flex: 1;
+      text-align: center;
+      padding: 8px 4px;
+      background: #f0f2f5;
+      border-radius: 8px;
+      text-decoration: none;
+      color: #333;
+      font-size: 12px;
+    }
+    .nav a.active { background: #00b14f; color: white; }
+    .btn-primary {
+      padding: 12px;
+      margin-top: 8px;
+      font-size: 15px;
+    }
+    .row-2 {
+      display: flex;
+      gap: 8px;
+    }
+    .row-2 .form-group { flex: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Thêm tài xế</h1>
+    <p class="subtitle">POST /api/Drivers</p>
+
+    <div class="nav">
+      <a href="home.html">Chọn khu vực</a>
+      <a href="drivers.html">Khu vực tài xế</a>
+      <a href="add-driver.html" class="active">Thêm tài xế demo</a>
+    </div>
+
+    <div class="form-group">
+      <label for="driverId">Driver ID (để trống để tạo GUID)</label>
+      <input id="driverId" placeholder="Để trống để hệ thống tạo GUID">
+    </div>
+
+    <div class="form-group">
+      <label>Họ tên</label>
+      <input id="fullName" value="Nguyen Van A">
+    </div>
+
+    <div class="row-2">
+      <div class="form-group">
+        <label>SĐT</label>
+        <input id="phone" value="0901111222">
+      </div>
+      <div class="form-group">
+        <label>Loại xe</label>
+        <input id="vehicleType" value="Car">
+      </div>
+    </div>
+
+    <div class="row-2">
+      <div class="form-group">
+        <label>Biển số</label>
+        <input id="licensePlate" value="51A-11111">
+      </div>
+      <div class="form-group">
+        <label>Đánh giá</label>
+        <input id="rating" type="number" step="0.1" value="4.9">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Tọa độ (Lng · Lat)</label>
+      <div class="coords">
+        <input id="lng" type="number" step="any" value="106.6302">
+        <input id="lat" type="number" step="any" value="10.8233">
+      </div>
+    </div>
+
+    <button class="btn-primary" onclick="submitDriver()">Thêm tài xế</button>
+    <p id="status" class="status"></p>
+  </div>
+
+  <script src="../js/api.js"></script>
+  <script>
+    async function submitDriver() {
+      const status = document.getElementById("status");
+      status.innerText = "Đang gửi...";
+      status.className = "status loading";
+
+      const data = {
+        driverId: document.getElementById("driverId").value.trim(),
+        fullName: document.getElementById("fullName").value.trim(),
+        phone: document.getElementById("phone").value.trim(),
+        vehicleType: document.getElementById("vehicleType").value.trim() || "Car",
+        licensePlate: document.getElementById("licensePlate").value.trim(),
+        isAvailable: true,
+        location: {
+          type: "Point",
+          coordinates: [
+            parseFloat(document.getElementById("lng").value),
+            parseFloat(document.getElementById("lat").value)
+          ]
+        },
+        rating: parseFloat(document.getElementById("rating").value) || 5
+      };
+
+      try {
+        await createDriver(data);
+        status.innerText = "Thêm tài xế thành công!";
+        status.className = "status success";
+      } catch (err) {
+        status.innerText = "Lỗi: " + err.message;
+        status.className = "status error";
+      }
+    }
+  </script>
+</body>
+</html>

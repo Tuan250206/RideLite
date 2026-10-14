@@ -1,39 +1,52 @@
-// using MassTransit;
-// using TripService.Application.Events;
-// using TripService.Application.Services;
+using MassTransit;
+using SwiftRide.Events;
+using TripService.Application.Interfaces;
 
-// namespace TripService.Infrastructure.Consumers;
+namespace TripService.Infrastructure.Consumers;
 
-// public class NoDriverAvailableConsumer : IConsumer<NoDriverAvailableEvent>
-// {
-//     private readonly ILogger<NoDriverAvailableConsumer> _logger;
-//     private readonly TripMongoDbService _mongoDbService;
+public class NoDriverAvailableConsumer : IConsumer<NoDriverAvailableEvent>
+{
+    private readonly ITripRepository _tripRepository;
+    private readonly ILogger<NoDriverAvailableConsumer> _logger;
 
-//     public NoDriverAvailableConsumer(
-//         ILogger<NoDriverAvailableConsumer> logger,
-//         TripMongoDbService mongoDbService)
-//     {
-//         _logger = logger;
-//         _mongoDbService = mongoDbService;
-//     }
+    public NoDriverAvailableConsumer(
+        ITripRepository tripRepository,
+        ILogger<NoDriverAvailableConsumer> logger)
+    {
+        _tripRepository = tripRepository;
+        _logger = logger;
+    }
 
-//     public async Task Consume(ConsumeContext<NoDriverAvailableEvent> context)
-//     {
-//         var message = context.Message;
-//         _logger.LogInformation("============================================");
-//         _logger.LogWarning("[TripService] NHẬN EVENT KHÔNG CÓ TÀI XẾ!");
-//         _logger.LogWarning("Trip ID: {TripId} | Lý do: {Reason}", message.TripId, message.Reason);
+    public async Task Consume(ConsumeContext<NoDriverAvailableEvent> context)
+    {
+        var message = context.Message;
+        var trip = await _tripRepository.GetByIdAsync(message.TripId);
 
-//         var trip = await _mongoDbService.GetTripByIdAsync(message.TripId);
-//         if (trip != null)
-//         {
-//             // Chuyển trạng thái chuyến đi thành Hủy do không có tài xế
-//             trip.CancelTrip();
-//             await _mongoDbService.UpdateTripAsync(trip);
+        if (trip is null)
+        {
+            _logger.LogWarning(
+                "Không tìm thấy chuyến {TripId} khi nhận kết quả không có tài xế",
+                message.TripId);
+            return;
+        }
 
-//             _logger.LogInformation("-> [MongoDB] Đã cập nhật Trip {TripId} sang trạng thái CANCELLED!", trip.Id);
-//         }
+        if (trip.Status is "Completed" or "Cancelled" or "Failed")
+        {
+            _logger.LogInformation(
+                "Bỏ qua kết quả không có tài xế cho chuyến {TripId} ở trạng thái {Status}",
+                message.TripId,
+                trip.Status);
+            return;
+        }
 
-//         _logger.LogInformation("============================================");
-//     }
-// }
+        trip.ClearDriverAssignment();
+        trip.FailTrip(message.Reason);
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+
+        _logger.LogInformation(
+            "Đã cập nhật chuyến {TripId} thành Failed: {Reason}",
+            message.TripId,
+            message.Reason);
+    }
+}

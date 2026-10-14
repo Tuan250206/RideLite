@@ -26,6 +26,21 @@ public class DriversController : ControllerBase
         return Ok(drivers);
     }
 
+    [HttpGet("{driverId}")]
+    public async Task<IActionResult> GetDriverById(string driverId)
+    {
+        var driver = await _mongoDbService.GetDriverByIdAsync(driverId);
+        if (driver is null) return NotFound("Không tìm thấy tài xế.");
+
+        return Ok(new
+        {
+            driver.DriverId,
+            driver.FullName,
+            driver.VehicleType,
+            driver.LicensePlate
+        });
+    }
+
     // POST: api/Drivers
     [HttpPost]
     public async Task<IActionResult> CreateDriver(
@@ -45,6 +60,11 @@ public class DriversController : ControllerBase
         // coordinates[1] = latitude
         var longitude = request.Location.Coordinates[0];
         var latitude = request.Location.Coordinates[1];
+
+
+        var existing = await _mongoDbService.GetDriverByIdAsync(request.DriverId);
+        if (existing is not null)
+            return Conflict("DriverId đã tồn tại");
 
         var driver = new Driver
         {

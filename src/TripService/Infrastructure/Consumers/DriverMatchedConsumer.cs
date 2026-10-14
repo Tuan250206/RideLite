@@ -1,26 +1,61 @@
-using TripService.Application.Events;
+using MassTransit;
+using SwiftRide.Events;
 using TripService.Application.Interfaces;
 
 namespace TripService.Infrastructure.Consumers;
 
-public class DriverMatchedConsumer
+public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
 {
     private readonly ITripRepository _tripRepository;
+    private readonly ILogger<DriverMatchedConsumer> _logger;
 
-    public DriverMatchedConsumer(ITripRepository tripRepository)
+    public DriverMatchedConsumer(
+        ITripRepository tripRepository,
+        ILogger<DriverMatchedConsumer> logger)
     {
         _tripRepository = tripRepository;
+        _logger = logger;
     }
 
-    public async Task HandleAsync(DriverMatchedEvent eventData)
+    public async Task Consume(ConsumeContext<DriverMatchedEvent> context)
     {
-        var trip = await _tripRepository.GetByIdAsync(eventData.TripId);
-        if (trip != null)
+        var eventData = context.Message;
+
+        if (string.IsNullOrWhiteSpace(eventData.DriverId))
         {
-            // Chuyển trạng thái chuyến đi sang Accepted và gắn thông tin tài xế + cước phí
-            trip.AcceptTrip(eventData.DriverId);
-            await _tripRepository.UpdateAsync(trip);
-            await _tripRepository.SaveChangesAsync();
+            _logger.LogError(
+                "DriverId rỗng cho chuyến {TripId}",
+                eventData.TripId);
+            return;
         }
+
+        var trip = await _tripRepository.GetByIdAsync(eventData.TripId);
+
+        if (trip is null)
+        {
+            _logger.LogWarning(
+                "Không tìm thấy chuyến đi {TripId}",
+                eventData.TripId);
+            return;
+        }
+
+        if (trip.Status != "Requested")
+        {
+            _logger.LogWarning(
+                "Bỏ qua lời mời tài xế cho chuyến {TripId} ở trạng thái {Status}",
+                eventData.TripId,
+                trip.Status);
+            return;
+        }
+
+        trip.AssignDriver(eventData.DriverId);
+
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+
+        _logger.LogInformation(
+            "Đã đề xuất chuyến {TripId} cho tài xế {DriverId}",
+            eventData.TripId,
+            eventData.DriverId);
     }
 }

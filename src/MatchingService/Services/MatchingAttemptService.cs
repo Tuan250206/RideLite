@@ -1,52 +1,36 @@
+using System.Collections.Concurrent;
+
 namespace MatchingService.Services;
 
 public class MatchingAttemptService
 {
-    // Lưu danh sách driver đã được thử cho từng Trip
-    private readonly Dictionary<Guid, HashSet<string>> _attemptedDrivers = new();
+    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<string, byte>>
+        _attemptedDrivers = new();
+    private readonly int _maxAttempts;
 
-    // Số lần thử tối đa
-    private const int MaxAttempts = 3;
-
-    public bool HasAttempted(Guid tripId, string driverId)
+    public MatchingAttemptService(IConfiguration configuration)
     {
-        if (!_attemptedDrivers.TryGetValue(tripId, out var drivers))
+        _maxAttempts = configuration.GetValue<int?>("Matching:MaxAttempts") ?? 3;
+        if (_maxAttempts < 1)
         {
-            return false;
+            throw new InvalidOperationException(
+                "Matching:MaxAttempts must be greater than zero.");
         }
-
-        return drivers.Contains(driverId);
     }
 
-    public void AddAttempt(Guid tripId, string driverId)
+    public bool TryAddAttempt(Guid tripId, string driverId)
     {
-        if (!_attemptedDrivers.TryGetValue(tripId, out var drivers))
-        {
-            drivers = new HashSet<string>();
-            _attemptedDrivers[tripId] = drivers;
-        }
+        var drivers = _attemptedDrivers.GetOrAdd(
+            tripId,
+            _ => new ConcurrentDictionary<string, byte>(
+                StringComparer.OrdinalIgnoreCase));
 
-        drivers.Add(driverId);
-    }
-
-    public int GetAttemptCount(Guid tripId)
-    {
-        if (!_attemptedDrivers.TryGetValue(tripId, out var drivers))
-        {
-            return 0;
-        }
-
-        return drivers.Count;
-    }
-
-    public bool CanTryAgain(Guid tripId)
-    {
-        return GetAttemptCount(tripId) < MaxAttempts;
+        return drivers.TryAdd(driverId, 0);
     }
 
     public void RemoveTrip(Guid tripId)
     {
-        _attemptedDrivers.Remove(tripId);
+        _attemptedDrivers.TryRemove(tripId, out _);
     }
 
     public List<string> GetAttemptedDrivers(Guid tripId)
@@ -56,6 +40,8 @@ public class MatchingAttemptService
             return new List<string>();
         }
 
-        return drivers.ToList();
+        return drivers.Keys.ToList();
     }
+
+    public int MaxAttempts => _maxAttempts;
 }

@@ -22,6 +22,10 @@ public class TripsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateTrip([FromBody] CreateTripRequest request)
     {
+        if (!Enum.IsDefined(typeof(VehicleType), request.VehicleType))
+        {
+            return BadRequest(new { message = "Loại xe không hợp lệ." });
+        }
         // Khởi tạo Trip Entity với đúng các thuộc tính mới
         var trip = new Trip(
             request.RiderId,
@@ -73,6 +77,8 @@ public class TripsController : ControllerBase
             DriverId = trip.DriverId,
             PickupAddress = trip.PickupAddress,
             DropoffAddress = trip.DropoffAddress,
+            PickupLat = trip.PickupLat,
+            PickupLng = trip.PickupLng,
             VehicleType = trip.VehicleType.ToString(),
             Status = trip.Status,
             Distance = trip.Distance,
@@ -85,5 +91,44 @@ public class TripsController : ControllerBase
         };
 
         return Ok(response);
+    }
+
+    [HttpPost("{id:guid}/driver-accept")]
+    public async Task<IActionResult> AcceptTrip(
+        Guid id,
+        [FromBody] DriverAcceptRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.DriverId))
+        {
+            return BadRequest(new { message = "DriverId không được để trống." });
+        }
+
+        var trip = await _tripRepository.GetByIdAsync(id);
+        if (trip is null)
+        {
+            return NotFound(new { message = "Không tìm thấy chuyến đi." });
+        }
+
+        if (trip.Status != "Requested")
+        {
+            return Conflict(new { message = $"Chuyến đang ở trạng thái {trip.Status}." });
+        }
+
+        if (!string.Equals(trip.DriverId, request.DriverId, StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(new { message = "Chuyến này không được đề xuất cho tài xế này." });
+        }
+
+        trip.AcceptTrip(request.DriverId);
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+
+        return Ok(new
+        {
+            message = "Tài xế đã nhận chuyến.",
+            tripId = trip.TripId,
+            driverId = trip.DriverId,
+            status = trip.Status
+        });
     }
 }

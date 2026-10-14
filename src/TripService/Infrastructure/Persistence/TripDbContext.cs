@@ -32,6 +32,7 @@ public class TripDbContext : DbContext
                   .HasMaxLength(20);
 
             entity.Property(t => t.Status).HasMaxLength(30).IsRequired();
+            entity.Property(t => t.DriverId).HasMaxLength(100);
             entity.Property(t => t.Distance).HasColumnType("decimal(10,2)");
             entity.Property(t => t.EstimatedTime).HasColumnType("decimal(10,2)");
             entity.Property(t => t.FinalFare).HasColumnType("decimal(12,2)");

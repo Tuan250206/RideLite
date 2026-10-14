@@ -4,9 +4,11 @@ public class TripResponseDto
 {
     public Guid TripId { get; set; }
     public Guid RiderId { get; set; }
-    public Guid? DriverId { get; set; }
+    public string? DriverId { get; set; }
     public string PickupAddress { get; set; } = string.Empty;
     public string DropoffAddress { get; set; } = string.Empty;
+    public decimal PickupLat { get; set; }
+    public decimal PickupLng { get; set; }
     public string VehicleType { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public decimal Distance { get; set; }

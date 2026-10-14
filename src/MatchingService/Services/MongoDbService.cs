@@ -120,6 +120,13 @@ public class MongoDbService
             .ToListAsync();
     }
 
+    public async Task<Driver?> GetDriverByIdAsync(string driverId)
+    {
+        return await _drivers
+            .Find(d => d.DriverId == driverId)
+            .FirstOrDefaultAsync();
+    }
+
     // =========================================================
     // Cập nhật trạng thái tài xế
     // AVAILABLE <-> BUSY
@@ -183,6 +190,12 @@ public class MongoDbService
         await _drivers.UpdateOneAsync(filter, update);
     }
 
+    public async Task<Driver?> FindByDriverIdAsync(string driverId)
+    {
+        return await _drivers
+            .Find(d => d.DriverId == driverId)
+            .FirstOrDefaultAsync();
+    }
     public async Task<List<Driver>> GetAllDriversAsync()
     {
         return await _drivers

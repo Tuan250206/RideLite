@@ -40,8 +40,9 @@ namespace TripService.Migrations
                     b.Property<decimal>("Distance")
                         .HasColumnType("decimal(10,2)");
 
-                    b.Property<Guid?>("DriverId")
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<string>("DriverId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("DropoffAddress")
                         .IsRequired()

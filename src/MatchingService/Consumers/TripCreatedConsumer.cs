@@ -27,12 +27,12 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
         _logger.LogInformation("============================================");
         _logger.LogInformation(
             "[MatchingService] Xử lý TripCreatedEvent | TripId: {TripId} | Lat: {Lat}, Lng: {Lng}",
-            message.TripId, message.PickupLatitude, message.PickupLongitude);
+            message.TripId, message.PickupLat, message.PickupLng);
 
         // Tìm tài xế GẦN NHẤT đang rảnh
         var driver = await _mongoDbService.FindNearestDriverAsync(
-            message.PickupLatitude,
-            message.PickupLongitude);
+            message.PickupLat,
+            message.PickupLng);
 
         if (driver is not null)
         {

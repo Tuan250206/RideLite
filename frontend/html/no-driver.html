@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwiftRide - Chuyến đi chưa thể tiếp tục</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <main class="container rider-page rider-result-page" style="text-align: center;">
+    <nav class="page-nav" aria-label="Điều hướng">
+      <span class="page-nav-current">Người đi xe</span>
+      <a href="home.html">Chọn khu vực</a>
+    </nav>
+
+    <p class="eyebrow">SWIFTRIDE · RIDER</p>
+    <h1 id="resultTitle" class="result-error-title">Chưa tìm được tài xế</h1>
+    <p id="resultMessage" class="subtitle">
+      Chuyến đi chưa thể tiếp tục. Bạn có thể thử đặt chuyến khác.
+    </p>
+
+    <div class="result-actions">
+      <a class="btn-primary button-link" href="index.html">Đặt chuyến khác</a>
+      <a class="btn-secondary button-link" href="home.html">Chọn khu vực khác</a>
+    </div>
+  </main>
+
+  <script>
+    const outcome = JSON.parse(sessionStorage.getItem("tripOutcome") || "{}");
+    const normalizedStatus = String(outcome.status || "")
+      .toLowerCase()
+      .replace(/[\s_-]/g, "");
+
+    if (normalizedStatus === "cancelled" || normalizedStatus === "canceled") {
+      document.getElementById("resultTitle").textContent = "Chuyến đi đã bị hủy";
+      document.getElementById("resultMessage").textContent =
+        outcome.reason || "Chuyến đi này đã bị hủy.";
+    } else if (outcome.reason) {
+      document.getElementById("resultMessage").textContent = outcome.reason;
+    }
+  </script>
+</body>
+</html>

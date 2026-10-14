@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwiftRide - Đặt xe</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <main class="container">
+    <nav class="page-nav" aria-label="Điều hướng">
+      <span class="page-nav-current">Người đi xe</span>
+      <a href="home.html">Chọn khu vực</a>
+    </nav>
+
+    <p class="eyebrow">SWIFTRIDE · RIDER</p>
+    <h1>Đặt chuyến đi</h1>
+    <p class="subtitle">Nhập hành trình và chọn loại xe bạn cần.</p>
+
+    <div class="form-group">
+      <label for="pickupAddress">Điểm đón</label>
+      <input id="pickupAddress" value="Quận 1, TP.HCM">
+      <div class="coords">
+        <input id="pickupLat" type="number" step="any" value="10.8233" placeholder="Lat">
+        <input id="pickupLng" type="number" step="any" value="106.6302" placeholder="Lng">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="dropoffAddress">Điểm đến</label>
+      <input id="dropoffAddress" value="Quận 7, TP.HCM">
+      <div class="coords">
+        <input id="dropoffLat" type="number" step="any" value="10.7800" placeholder="Lat">
+        <input id="dropoffLng" type="number" step="any" value="106.7000" placeholder="Lng">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="vehicleType">Loại xe</label>
+      <select id="vehicleType" required>
+        <option value="">-- Chọn loại xe --</option>
+        <option value="1">Xe máy (Bike)</option>
+        <option value="2">Ô tô 4 chỗ (Car4)</option>
+        <option value="3">Ô tô 7 chỗ (Car7)</option>
+      </select>
+    </div>
+
+    <button id="bookTripButton" class="btn-primary" onclick="bookTrip()">Đặt xe</button>
+    <p id="status" class="status"></p>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/rider.js"></script>
+</body>
+</html>

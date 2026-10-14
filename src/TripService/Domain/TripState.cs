@@ -16,6 +16,9 @@ public abstract class TripState
     public virtual TripState Cancel()
         => throw new InvalidOperationException($"Không thể hủy chuyến đi ở trạng thái {Name}.");
 
+    public virtual TripState Fail()
+        => throw new InvalidOperationException($"Không thể kết thúc chuyến đi thất bại ở trạng thái {Name}.");
+
     // Hàm chuyển đổi từ tên string trong DB ngược lại đối tượng State tương ứng
     public static TripState FromStatusName(string statusName) => statusName switch
     {
@@ -24,6 +27,7 @@ public abstract class TripState
         "PickedUp" => new PickedUpState(),
         "Completed" => new CompletedState(),
         "Cancelled" => new CancelledState(),
+        "Failed" => new FailedState(),
         _ => new RequestedState()
     };
 }
@@ -35,6 +39,7 @@ public sealed class RequestedState : TripState
 
     public override TripState Accept() => new AcceptedState();
     public override TripState Cancel() => new CancelledState();
+    public override TripState Fail() => new FailedState();
 }
 
 // 2. Tài xế đồng ý nhận chuyến
@@ -44,6 +49,7 @@ public sealed class AcceptedState : TripState
 
     public override TripState Pickup() => new PickedUpState();
     public override TripState Cancel() => new CancelledState();
+    public override TripState Fail() => new FailedState();
 }
 
 // 3. Tài xế đã đón khách (Đang di chuyển)
@@ -64,4 +70,9 @@ public sealed class CompletedState : TripState
 public sealed class CancelledState : TripState
 {
     public override string Name => "Cancelled";
+}
+
+public sealed class FailedState : TripState
+{
+    public override string Name => "Failed";
 }

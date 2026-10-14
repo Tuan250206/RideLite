@@ -5,7 +5,7 @@ public class Trip
     // Khóa chính và Khóa ngoại (Khớp kiểu UUID/Guid trong ERD)
     public Guid TripId { get; private set; }
     public Guid RiderId { get; private set; }
-    public Guid? DriverId { get; private set; }
+    public string? DriverId { get; private set; }
 
     // Thông tin địa điểm & Tọa độ GPS (Khớp decimal(9,6) và varchar(255) trong ERD)
     public string PickupAddress { get; private set; } = string.Empty;
@@ -79,13 +79,19 @@ public class Trip
 
     // --- CÁC HÀM CHUYỂN TRẠNG THÁI ---
 
-    public void AssignDriver(Guid driverId)
+    public void AssignDriver(string driverId)
     {
         DriverId = driverId;
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public void AcceptTrip(Guid driverId)
+    public void ClearDriverAssignment()
+    {
+        DriverId = null;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void AcceptTrip(string driverId)
     {
         State = State.Accept();
         AssignDriver(driverId);
@@ -108,6 +114,13 @@ public class Trip
     public void CancelTrip(string? reason = null)
     {
         State = State.Cancel();
+        CancellationReason = reason;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void FailTrip(string reason)
+    {
+        State = State.Fail();
         CancellationReason = reason;
         UpdatedAt = DateTime.UtcNow;
     }

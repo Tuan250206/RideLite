@@ -32,59 +32,55 @@ public class DriverRejectedConsumer : IConsumer<DriverRejectedEvent>
             message.TripId,
             message.DriverId);
 
-        // 1. Lưu driver này vào danh sách đã thử
-        _matchingAttemptService.AddAttempt(
-            message.TripId,
-            message.DriverId);
+        if (!_matchingAttemptService.TryAddAttempt(message.TripId, message.DriverId))
+        {
+            _logger.LogInformation(
+                "Bỏ qua sự kiện từ chối trùng lặp cho chuyến {TripId} từ tài xế {DriverId}",
+                message.TripId,
+                message.DriverId);
+            return;
+        }
 
-        // 2. Driver từ chối -> trả lại trạng thái AVAILABLE
+        // Tài xế từ chối nên được trả lại trạng thái AVAILABLE.
         await _mongoDbService.UpdateDriverAvailabilityAsync(
             message.DriverId,
             true);
 
-        var attemptCount =
-            _matchingAttemptService.GetAttemptCount(message.TripId);
-
-        _logger.LogInformation(
-            "Số lần thử hiện tại: {AttemptCount}/3",
-            attemptCount);
-
-        // 3. Đã đạt tối đa 3 lần thử
-        if (!_matchingAttemptService.CanTryAgain(message.TripId))
-        {
-            _logger.LogWarning(
-                "[MatchingService] Đã đạt giới hạn retry cho TripId: {TripId}",
-                message.TripId);
-
-            await _publishEndpoint.Publish(new NoDriverAvailableEvent
-            {
-                TripId = message.TripId,
-                Reason = "Tất cả tài xế khả dụng đã từ chối chuyến."
-            });
-
-            _matchingAttemptService.RemoveTrip(message.TripId);
-
-            return;
-        }
-
-        // 4. Lấy danh sách driver đã thử
         var excludedDrivers =
             _matchingAttemptService.GetAttemptedDrivers(
                 message.TripId);
 
-        // 5. Tìm driver tiếp theo
+        if (excludedDrivers.Count >= _matchingAttemptService.MaxAttempts)
+        {
+            _logger.LogWarning(
+                "[MatchingService] TripId {TripId} đã chạm giới hạn {MaxAttempts} lần từ chối.",
+                message.TripId,
+                _matchingAttemptService.MaxAttempts);
+
+            await _publishEndpoint.Publish(new NoDriverAvailableEvent
+            {
+                TripId = message.TripId,
+                Reason = $"Đã đạt giới hạn {_matchingAttemptService.MaxAttempts} lần tài xế từ chối."
+            });
+
+            _matchingAttemptService.RemoveTrip(message.TripId);
+            return;
+        }
+
+        // Tìm tài xế tiếp theo; có thể kết thúc sớm nếu không còn tài xế phù hợp.
         var nextDriver =
             await _mongoDbService.FindNearestDriverAsync(
                 message.PickupLatitude,
                 message.PickupLongitude,
                 excludedDrivers);
 
-        // 6. Không còn driver nào
         if (nextDriver is null)
         {
             _logger.LogWarning(
-                "[MatchingService] Không còn driver khả dụng cho TripId: {TripId}",
-                message.TripId);
+                "[MatchingService] Không còn tài xế khả dụng trong bán kính tìm kiếm cho TripId: {TripId} sau {AttemptCount}/{MaxAttempts} lần từ chối.",
+                message.TripId,
+                excludedDrivers.Count,
+                _matchingAttemptService.MaxAttempts);
 
             await _publishEndpoint.Publish(new NoDriverAvailableEvent
             {
@@ -97,7 +93,6 @@ public class DriverRejectedConsumer : IConsumer<DriverRejectedEvent>
             return;
         }
 
-        // 7. Tìm thấy driver tiếp theo -> chuyển BUSY
         await _mongoDbService.UpdateDriverAvailabilityAsync(
             nextDriver.DriverId,
             false);
@@ -107,7 +102,6 @@ public class DriverRejectedConsumer : IConsumer<DriverRejectedEvent>
             nextDriver.FullName,
             nextDriver.DriverId);
 
-        // 8. Gửi DriverMatchedEvent
         await _publishEndpoint.Publish(new DriverMatchedEvent
         {
             TripId = message.TripId,
