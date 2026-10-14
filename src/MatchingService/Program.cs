@@ -1,11 +1,13 @@
 using MassTransit;
 using MatchingService.Consumers;
+using MatchingService.Extensions;
 using MatchingService.Services;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddPricingModule(builder.Configuration);
 // Đăng ký cấu hình MongoDB
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection("MongoDbSettings"));
