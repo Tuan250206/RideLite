@@ -32,6 +32,7 @@ public class OutboxPublisherWorker : BackgroundService
                 // Lấy các Outbox event chưa xử lý (ProcessedAt == null)
                 var pendingEvents = await dbContext.TripOutboxes
                     .Where(o => o.ProcessedAt == null && o.RetryCount < 3)
+                    .OrderBy(o => o.CreatedAt)
                     .Take(10)
                     .ToListAsync(stoppingToken);
 
