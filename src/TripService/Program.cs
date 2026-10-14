@@ -1,56 +1,28 @@
-using MassTransit;
-using Microsoft.OpenApi.Models;
-using TripService.Services; // Thêm namespace này
+using Microsoft.EntityFrameworkCore;
+using TripService.Application.Interfaces;
+using TripService.Infrastructure.Outbox;
+using TripService.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 1. Thêm Controllers
 builder.Services.AddControllers();
-
-// Đăng ký TripMongoDbService (Singleton hoặc Transient)
-builder.Services.AddSingleton<TripMongoDbService>();
-
-// Đăng ký MassTransit
-builder.Services.AddMassTransit(x =>
-{
-    x.AddConsumer<TripService.Consumers.DriverMatchedConsumer>();
-    // Bổ sung Consumer mới
-    x.AddConsumer<TripService.Consumers.NoDriverAvailableConsumer>();
-
-    x.UsingRabbitMq((context, cfg) =>
-    {
-        cfg.Host("localhost", "/", h =>
-        {
-            h.Username("guest");
-            h.Password("guest");
-        });
-
-        cfg.ReceiveEndpoint("driver-matched-queue", e =>
-        {
-            e.ConfigureConsumer<TripService.Consumers.DriverMatchedConsumer>(context);
-        });
-
-        // Đăng ký Endpoint nhận thông báo không có tài xế
-        cfg.ReceiveEndpoint("no-driver-available-queue", e =>
-        {
-            e.ConfigureConsumer<TripService.Consumers.NoDriverAvailableConsumer>(context);
-        });
-    });
-});
-
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
-{
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "TripService API", Version = "v1" });
-});
+
+// 2. Đăng ký DbContext (Dùng SQL Server)
+builder.Services.AddDbContext<TripDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection") 
+        ?? @"Server=.\SQLEXPRESS01;Database=TripDb;Trusted_Connection=True;TrustServerCertificate=True;"));
+
+// 3. Đăng ký Repository
+builder.Services.AddScoped<ITripRepository, TripRepository>();
+
+// 4. Đăng ký Outbox Worker chạy ngầm đẩy tin nhắn sang RabbitMQ
+builder.Services.AddHostedService<OutboxPublisherWorker>();
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "TripService v1"));
-}
-
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
