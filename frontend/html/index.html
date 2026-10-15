@@ -15,24 +15,25 @@
 
     <p class="eyebrow">SWIFTRIDE · RIDER</p>
     <h1>Đặt chuyến đi</h1>
-    <p class="subtitle">Nhập hành trình và chọn loại xe bạn cần.</p>
+    <p class="subtitle">Lấy vị trí GPS và chọn loại xe bạn cần.</p>
 
     <div class="form-group">
       <label for="pickupAddress">Điểm đón</label>
-      <input id="pickupAddress" value="Quận 1, TP.HCM">
-      <div class="coords">
-        <input id="pickupLat" type="number" step="any" value="10.8233" placeholder="Lat">
-        <input id="pickupLng" type="number" step="any" value="106.6302" placeholder="Lng">
-      </div>
+      <input id="pickupAddress" value="" placeholder="Gõ địa chỉ hoặc bấm GPS">
+      <input id="pickupLat" type="hidden" value="">
+      <input id="pickupLng" type="hidden" value="">
+      <button type="button" class="btn-gps" id="gpsButton" onclick="useMyLocation()">
+        📍 Dùng vị trí hiện tại
+      </button>
+      <p class="gps-hint">Có thể gõ địa chỉ tay hoặc lấy GPS. Cả hai đều được.</p>
     </div>
 
     <div class="form-group">
       <label for="dropoffAddress">Điểm đến</label>
-      <input id="dropoffAddress" value="Quận 7, TP.HCM">
-      <div class="coords">
-        <input id="dropoffLat" type="number" step="any" value="10.7800" placeholder="Lat">
-        <input id="dropoffLng" type="number" step="any" value="106.7000" placeholder="Lng">
-      </div>
+      <input id="dropoffAddress" value="Quận 7, TP.HCM" placeholder="Nhập điểm đến">
+      <input id="dropoffLat" type="hidden" value="10.7800">
+      <input id="dropoffLng" type="hidden" value="106.7000">
+      <p class="gps-hint">Demo: điểm đến đang dùng tọa độ cố định. Có thể gắn bản đồ sau.</p>
     </div>
 
     <div class="form-group">
