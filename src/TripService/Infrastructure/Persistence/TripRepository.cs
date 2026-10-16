@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using SwiftRide.Events;
 using TripService.Application.Interfaces;
 using TripService.Domain;
 
@@ -21,30 +23,29 @@ public class TripRepository : ITripRepository
 
     public async Task AddAsync(Trip trip)
     {
-        // 1. Thêm bản ghi chuyến đi vào DbContext
         await _context.Trips.AddAsync(trip);
 
-        // 2. Đóng gói dữ liệu sự kiện TripCreatedEvent
-        var tripCreatedEvent = new
+        var tripCreatedEvent = new TripCreatedEvent
         {
             TripId = trip.TripId,
-            PassengerId = trip.RiderId,
-            VehicleType = (int)trip.VehicleType, // Mapped int
-            PickupAddress = trip.PickupAddress,
-            DropoffAddress = trip.DropoffAddress,
+            RiderId = trip.RiderId,
+            VehicleType = trip.VehicleType,
             PickupLat = trip.PickupLat,
             PickupLng = trip.PickupLng,
             DropoffLat = trip.DropoffLat,
             DropoffLng = trip.DropoffLng,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = trip.CreatedAt
         };
 
-        var payloadJson = JsonSerializer.Serialize(tripCreatedEvent);
+        // Serialize theo chuẩn camelCase để MassTransit đọc chuẩn 100%
+        var options = new JsonSerializerOptions 
+        { 
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true
+        };
+        var payloadJson = JsonSerializer.Serialize(tripCreatedEvent, options);
 
-        // 3. Khởi tạo Outbox message bằng Constructor chuẩn
         var outboxMessage = new TripOutbox("TripCreatedEvent", payloadJson);
-
-        // 4. Thêm sự kiện vào DbContext để lưu cùng 1 Transaction
         await _context.TripOutboxes.AddAsync(outboxMessage);
     }
 

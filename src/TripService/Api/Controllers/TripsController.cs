@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
-using System.Text.Json;
+using Microsoft.Extensions.Logging; // <-- Bổ sung
+using SwiftRide.Events;
 using TripService.Application.DTOs;
-using TripService.Application.Events;
 using TripService.Application.Interfaces;
 using TripService.Domain;
 
@@ -11,11 +11,18 @@ namespace TripService.Api.Controllers;
 [Route("api/[controller]")]
 public class TripsController : ControllerBase
 {
+    private readonly ITripService _tripService;
     private readonly ITripRepository _tripRepository;
+    private readonly ILogger<TripsController> _logger; // <-- Thêm Logger
 
-    public TripsController(ITripRepository tripRepository)
+    public TripsController(
+        ITripService tripService, 
+        ITripRepository tripRepository,
+        ILogger<TripsController> logger) // <-- Inject Logger
     {
+        _tripService = tripService;
         _tripRepository = tripRepository;
+        _logger = logger;
     }
 
     // 1. Rider tạo chuyến đi mới
@@ -26,73 +33,48 @@ public class TripsController : ControllerBase
         {
             return BadRequest(new { message = "Loại xe không hợp lệ." });
         }
-        // Khởi tạo Trip Entity với đúng các thuộc tính mới
-        var trip = new Trip(
-            request.RiderId,
-            request.PickupAddress,
-            request.DropoffAddress,
-            request.PickupLat,
-            request.PickupLng,
-            request.DropoffLat,
-            request.DropoffLng,
-            request.VehicleType, // Enum chọn loại xe
-            distance: 0,        // Sẽ do MatchingService tính sau
-            estimatedTime: 0,   // Sẽ do MatchingService tính sau
-            finalFare: 0        // Sẽ do MatchingService tính sau
-        );
 
-        await _tripRepository.AddAsync(trip);
+        var result = await _tripService.CreateTripAsync(request);
 
-        // Tạo Outbox Event lưu cùng DB Transaction
-        var tripCreatedEvent = new TripCreatedEvent
-        {
-            TripId = trip.TripId,
-            RiderId = trip.RiderId,
-            PickupLat = trip.PickupLat,
-            PickupLng = trip.PickupLng,
-            DropoffLat = trip.DropoffLat,
-            DropoffLng = trip.DropoffLng,
-            VehicleType = trip.VehicleType
-        };
+        // --- IN THÔNG BÁO RA CONSOLE ---
+        _logger.LogInformation("==> [SUCCESS] Rider {RiderId} đã tạo chuyến đi thành công! TripId: {TripId}", request.RiderId, result.TripId);
 
-        var outbox = new TripOutbox("TripCreated", JsonSerializer.Serialize(tripCreatedEvent));
-        
-        // Save changes cả Trip và Outbox Event
-        await _tripRepository.SaveChangesAsync();
-
-        return Ok(new { message = "Tạo chuyến đi thành công", tripId = trip.TripId });
+        return Ok(new { message = "Tạo chuyến đi thành công", tripId = result.TripId });
     }
 
     // 2. Lấy thông tin chuyến đi theo TripId
+    // [HttpGet("{id:guid}")]
+    // public async Task<IActionResult> GetTripById(Guid id)
+    // {
+    //     var response = await _tripService.GetTripByIdAsync(id);
+    //     if (response == null) 
+    //     {
+    //         _logger.LogWarning("==> [WARN] Không tìm thấy chuyến đi với TripId: {TripId}", id);
+    //         return NotFound(new { message = "Không tìm thấy chuyến đi." });
+    //     }
+
+    //     // --- IN THÔNG BÁO RA CONSOLE ---
+    //     _logger.LogInformation("==> [SUCCESS] Đã truy vấn thành công thông tin chuyến đi TripId: {TripId} | Status: {Status}", id, response.Status);
+
+    //     return Ok(response);
+    // }
+
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> GetTripById(Guid id)
+public async Task<IActionResult> GetTripById(Guid id)
+{
+    _logger.LogInformation("==> [GET TRIP] Đang tìm TripId: {TripId}", id);
+
+    var response = await _tripService.GetTripByIdAsync(id);
+    if (response == null) 
     {
-        var trip = await _tripRepository.GetByIdAsync(id);
-        if (trip == null) return NotFound("Không tìm thấy chuyến đi.");
-
-        var response = new TripResponseDto
-        {
-            TripId = trip.TripId,
-            RiderId = trip.RiderId,
-            DriverId = trip.DriverId,
-            PickupAddress = trip.PickupAddress,
-            DropoffAddress = trip.DropoffAddress,
-            PickupLat = trip.PickupLat,
-            PickupLng = trip.PickupLng,
-            VehicleType = trip.VehicleType.ToString(),
-            Status = trip.Status,
-            Distance = trip.Distance,
-            EstimatedTime = trip.EstimatedTime,
-            FinalFare = trip.FinalFare,
-            CancellationReason = trip.CancellationReason,
-            Rating = trip.Rating,
-            CreatedAt = trip.CreatedAt,
-            CompletedAt = trip.CompletedAt
-        };
-
-        return Ok(response);
+        _logger.LogWarning("==> [GET TRIP FAILED] Không tìm thấy TripId: {TripId} trong CSDL!", id);
+        return NotFound(new { message = $"Không tìm thấy chuyến đi có ID: {id}" });
     }
 
+    return Ok(response);
+}
+
+    // 3. Tài xế chấp nhận chuyến đi
     [HttpPost("{id:guid}/driver-accept")]
     public async Task<IActionResult> AcceptTrip(
         Guid id,
@@ -122,6 +104,9 @@ public class TripsController : ControllerBase
         trip.AcceptTrip(request.DriverId);
         await _tripRepository.UpdateAsync(trip);
         await _tripRepository.SaveChangesAsync();
+
+        // --- IN THÔNG BÁO RA CONSOLE ---
+        _logger.LogInformation("==> [SUCCESS] Tài xế {DriverId} đã chấp nhận chuyến đi {TripId}!", request.DriverId, trip.TripId);
 
         return Ok(new
         {

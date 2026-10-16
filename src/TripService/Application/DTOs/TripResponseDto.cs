@@ -9,6 +9,8 @@ public class TripResponseDto
     public string DropoffAddress { get; set; } = string.Empty;
     public decimal PickupLat { get; set; }
     public decimal PickupLng { get; set; }
+    public decimal DropoffLat { get; set; }
+    public decimal DropoffLng { get; set; }
     public string VehicleType { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public decimal Distance { get; set; }

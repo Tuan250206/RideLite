@@ -1,7 +1,6 @@
 using TripService.Domain;
 
-namespace TripService.Application.Events;
-//Do TripService phát ra ngay khi tạo chuyến ở trạng thái Requested. Event này giúp MatchingService nhận diện được loại xe rider yêu cầu để quét vị trí tài xế phù hợp trên MongoDB
+namespace SwiftRide.Events;//Do TripService phát ra ngay khi tạo chuyến ở trạng thái Requested. Event này giúp MatchingService nhận diện được loại xe rider yêu cầu để quét vị trí tài xế phù hợp trên MongoDB
 public class TripCreatedEvent
 {
     public Guid TripId { get; set; }

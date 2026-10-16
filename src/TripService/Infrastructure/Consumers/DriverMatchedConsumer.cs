@@ -23,9 +23,7 @@ public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
 
         if (string.IsNullOrWhiteSpace(eventData.DriverId))
         {
-            _logger.LogError(
-                "DriverId rỗng cho chuyến {TripId}",
-                eventData.TripId);
+            _logger.LogError("DriverId rỗng cho chuyến {TripId}", eventData.TripId);
             return;
         }
 
@@ -33,9 +31,7 @@ public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
 
         if (trip is null)
         {
-            _logger.LogWarning(
-                "Không tìm thấy chuyến đi {TripId}",
-                eventData.TripId);
+            _logger.LogWarning("Không tìm thấy chuyến đi {TripId}", eventData.TripId);
             return;
         }
 
@@ -48,13 +44,14 @@ public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
             return;
         }
 
-        trip.AssignDriver(eventData.DriverId);
+        // Đổi trạng thái sang Accepted chuẩn State Pattern và gán DriverId
+        trip.AcceptTrip(eventData.DriverId);
 
         await _tripRepository.UpdateAsync(trip);
         await _tripRepository.SaveChangesAsync();
 
         _logger.LogInformation(
-            "Đã đề xuất chuyến {TripId} cho tài xế {DriverId}",
+            "Đã ghép thành công chuyến {TripId} cho tài xế {DriverId}",
             eventData.TripId,
             eventData.DriverId);
     }

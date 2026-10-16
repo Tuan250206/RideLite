@@ -1,4 +1,5 @@
 using TripService.Domain;
+using SwiftRide.Events;
 
 namespace TripService.Application.Interfaces;
 //Tạo interface cho Repository để tuân thủ nguyên tắc Dependency Inversion (DIP) và Interface Segregation (ISP)
