@@ -1,6 +1,9 @@
 using MassTransit;
-using MatchingService.Consumers;
-using MatchingService.Services;
+using MatchingService.Application.Interfaces;
+using MatchingService.Application.Services;
+using MatchingService.Infrastructure.Messaging.Consumers;
+using MatchingService.Infrastructure.Messaging;
+using MatchingService.Infrastructure.MongoDB;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,8 +13,9 @@ builder.Services.AddControllers();
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection("MongoDbSettings"));
 
-builder.Services.AddSingleton<MongoDbService>();
-builder.Services.AddSingleton<MatchingAttemptService>();
+builder.Services.AddSingleton<IDriverRepository, MongoDriverRepository>();
+builder.Services.AddSingleton<IMatchingAttemptService, MatchingAttemptService>();
+builder.Services.AddSingleton<ITripEventPublisher, RabbitMqTripEventPublisher>();
 
 builder.Services.AddCors(options =>
 {
