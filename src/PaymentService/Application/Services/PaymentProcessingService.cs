@@ -1,5 +1,6 @@
 using PaymentService.Application.DTOs;
 using PaymentService.Application.Interfaces;
+using PaymentService.Application.Models;
 using PaymentService.Domain.Entities;
 using PaymentService.Domain.Interfaces;
 using PaymentService.Domain.Enums;
@@ -108,54 +109,72 @@ public class PaymentProcessingService : IPaymentService
         if (systemAccount == null)
             throw new KeyNotFoundException("Không tìm thấy tài khoản ví hệ thống của sàn.");
 
-        // Kiểm tra số dư ví khách hàng (phải đủ trả cả cước + tip)
-        if (riderAccount.Balance < request.Amount + request.TipAmount)
+        // 2. Chiếm chỗ trước: tạo bản ghi PENDING giữ IdempotencyKey.
+        //    Chỉ request nào chiếm được mới có quyền trừ tiền ví.
+        var claim = new Payments
         {
-            var failedPayment = new Payments
+            PaymentId = Guid.NewGuid(),
+            TripId = request.TripId,
+            DriverId = request.DriverId,
+            FareAmount = request.Amount,
+            TipAmount = request.TipAmount,
+            Amount = request.Amount + request.TipAmount,
+            PaymentMethod = "WALLET",
+            Status = "PENDING",
+            IdempotencyKey = idempotencyKey,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        bool claimed = await _paymentRepo.TryClaimPaymentAsync(claim);
+
+        if (!claimed)
+        {
+            // Có request khác đã chiếm chỗ -> trả bản ghi hiện có, KHÔNG trừ ví
+            var existing = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey);
+
+            if (existing == null)
             {
-                PaymentId = Guid.NewGuid(),
-                TripId = request.TripId,
-                Amount = request.Amount + request.TipAmount,
-                PaymentMethod = "WALLET",  
-                Status = "FAILED",
-                IdempotencyKey = idempotencyKey,
-                CreatedAt = DateTime.UtcNow
-            };
-            await _paymentRepo.AddPaymentAsync(failedPayment);
+                throw new InvalidOperationException(
+                    "Không chiếm được giao dịch nhưng cũng không tìm thấy bản ghi.");
+            }
 
             return new PaymentResponseDto(
-                failedPayment.PaymentId,
-                failedPayment.TripId,
-                failedPayment.Amount,
-                failedPayment.Status,
+                existing.PaymentId,
+                existing.TripId,
+                existing.Amount,
+                existing.Status,
+                "Giao dịch đã được xử lý trước đó (Idempotent)."
+            );
+        }
+
+        // 3. Kiểm tra số dư ví khách hàng (phải đủ trả cả cước + tip)
+        if (riderAccount.Balance < claim.Amount)
+        {
+            await _paymentRepo.UpdateStatusAsync(claim.PaymentId, "FAILED");
+
+            return new PaymentResponseDto(
+                claim.PaymentId,
+                claim.TripId,
+                claim.Amount,
+                "FAILED",
                 "Số dư ví khách hàng không đủ để thanh toán cuốc xe."
             );
         }
 
-        // Cập nhật số dư 3 ví
-        await _paymentAccountRepo.UpdateBalanceAsync(riderAccount.AccountId, riderAccount.Balance - (request.Amount + request.TipAmount));
-        await _paymentAccountRepo.UpdateBalanceAsync(driverAccount.AccountId, driverAccount.Balance + driverTotalReceive);
-        await _paymentAccountRepo.UpdateBalanceAsync(systemAccount.AccountId, systemAccount.Balance + platformFee);
+        // 4. Cập nhật số dư 3 ví
+        await _paymentAccountRepo.UpdateBalanceAsync(
+            riderAccount.AccountId, riderAccount.Balance - claim.Amount);
+        await _paymentAccountRepo.UpdateBalanceAsync(
+            driverAccount.AccountId, driverAccount.Balance + driverTotalReceive);
+        await _paymentAccountRepo.UpdateBalanceAsync(
+            systemAccount.AccountId, systemAccount.Balance + platformFee);
 
-        // 4. Lưu lịch sử thanh toán thành công
-        var successPayment = new Payments
-        {
-            PaymentId = Guid.NewGuid(),
-            TripId = request.TripId,
-            Amount = request.Amount + request.TipAmount,
-            PaymentMethod = "WALLET",
-            Status = "SUCCESS",
-            IdempotencyKey = idempotencyKey,
-            CreatedAt = DateTime.UtcNow
-        };
-        await _paymentRepo.AddPaymentAsync(successPayment);
-
-        // Ghi sổ cái:
+        // 5. Ghi sổ cái:
         // 1. Cước xe cho tài xế (80%)
         await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
         {
             EntryId = Guid.NewGuid(),
-            PaymentId = successPayment.PaymentId,
+            PaymentId = claim.PaymentId,
             FromAccountId = riderAccount.AccountId,
             ToAccountId = driverAccount.AccountId,
             Amount = driverTripFare,
@@ -169,7 +188,7 @@ public class PaymentProcessingService : IPaymentService
             await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
             {
                 EntryId = Guid.NewGuid(),
-                PaymentId = successPayment.PaymentId,
+                PaymentId = claim.PaymentId,
                 FromAccountId = riderAccount.AccountId,
                 ToAccountId = driverAccount.AccountId,
                 Amount = request.TipAmount,
@@ -182,7 +201,7 @@ public class PaymentProcessingService : IPaymentService
         await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
         {
             EntryId = Guid.NewGuid(),
-            PaymentId = successPayment.PaymentId,
+            PaymentId = claim.PaymentId,
             FromAccountId = riderAccount.AccountId,
             ToAccountId = systemAccount.AccountId,
             Amount = platformFee,
@@ -190,11 +209,14 @@ public class PaymentProcessingService : IPaymentService
             CreatedAt = DateTime.UtcNow
         });
 
+        // 6. Xong xuôi mới đánh dấu SUCCESS
+        await _paymentRepo.UpdateStatusAsync(claim.PaymentId, "SUCCESS");
+
         return new PaymentResponseDto(
-            successPayment.PaymentId,
-            successPayment.TripId,
-            successPayment.Amount,
-            successPayment.Status,
+            claim.PaymentId,
+            claim.TripId,
+            claim.Amount,
+            "SUCCESS",
             "Thanh toán qua ví thành công."
         );
     }
@@ -212,8 +234,114 @@ public class PaymentProcessingService : IPaymentService
                 "Thanh toán bằng thẻ phải có payment token.");
         }
 
-       // 1. Lấy thông tin ví tài xế để cộng tiền
-        var driverAccount = await _paymentAccountRepo.GetByOwnerIdAsync(request.DriverId);
+        // 1. Chiếm chỗ trước: tạo bản ghi PENDING giữ IdempotencyKey.
+        //    Chỉ request nào chiếm được mới có quyền gọi cổng thanh toán.
+        var claim = new Payments
+        {
+            PaymentId = Guid.NewGuid(),
+            TripId = request.TripId,
+            DriverId = request.DriverId,
+            FareAmount = request.Amount,
+            TipAmount = request.TipAmount,
+            Amount = request.Amount + request.TipAmount,
+            PaymentMethod = "CARD",
+            Status = "PENDING",
+            GatewayTransactionId = null,
+            IdempotencyKey = idempotencyKey,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        bool claimed = await _paymentRepo.TryClaimPaymentAsync(claim);
+
+        if (!claimed)
+        {
+            // Có request khác đã chiếm chỗ -> trả bản ghi hiện có, KHÔNG gọi cổng thanh toán
+            var existing = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey);
+
+            if (existing == null)
+            {
+                throw new InvalidOperationException(
+                    "Không chiếm được giao dịch nhưng cũng không tìm thấy bản ghi.");
+            }
+
+            return new PaymentResponseDto(
+                existing.PaymentId,
+                existing.TripId,
+                existing.Amount,
+                existing.Status,
+                "Giao dịch đã được xử lý trước đó (Idempotent)."
+            );
+        }
+
+        // 2. Đã chiếm được chỗ -> giờ mới gọi cổng thanh toán
+        var gatewayResult = await _paymentGateway.ChargeCardAsync(
+            request.PaymentToken,
+            claim.Amount);
+
+        // 2a. Thất bại -> cập nhật FAILED, KHÔNG cộng tiền, KHÔNG ghi ledger
+        if (gatewayResult.Status == PaymentGatewayStatus.FAILED)
+        {
+            await _paymentRepo.UpdateGatewayResultAsync(
+                claim.PaymentId,
+                "FAILED",
+                gatewayResult.GatewayTransactionId);
+
+            return new PaymentResponseDto(
+                claim.PaymentId,
+                claim.TripId,
+                claim.Amount,
+                "FAILED",
+                "Thanh toán qua thẻ ngân hàng thất bại."
+            );
+        }
+
+        // 2b. Đang xử lý -> cập nhật PENDING kèm mã giao dịch, KHÔNG cộng tiền
+        if (gatewayResult.Status == PaymentGatewayStatus.PENDING)
+        {
+            await _paymentRepo.UpdateGatewayResultAsync(
+                claim.PaymentId,
+                "PENDING",
+                gatewayResult.GatewayTransactionId);
+
+            return new PaymentResponseDto(
+                claim.PaymentId,
+                claim.TripId,
+                claim.Amount,
+                "PENDING",
+                "Giao dịch đang được xử lý (PENDING). Vui lòng xác nhận lại sau."
+            );
+        }
+
+        // 2c. Thành công -> chia tiền + ghi sổ cái, rồi cập nhật SUCCESS
+        await CreditDriverAndPlatformForCardAsync(
+            claim,
+            driverTripFare,
+            driverTotalReceive,
+            platformFee);
+
+        await _paymentRepo.UpdateGatewayResultAsync(
+            claim.PaymentId,
+            "SUCCESS",
+            gatewayResult.GatewayTransactionId);
+
+        return new PaymentResponseDto(
+            claim.PaymentId,
+            claim.TripId,
+            claim.Amount,
+            "SUCCESS",
+            "Thanh toán qua thẻ thành công."
+        );
+    }
+
+    // Dùng chung cho luồng thanh toán thẻ thành công ban đầu VÀ luồng retry:
+    // cộng tiền vào ví tài xế/sàn + ghi sổ cái.
+    private async Task CreditDriverAndPlatformForCardAsync(
+        Payments payment,
+        decimal driverTripFare,
+        decimal driverTotalReceive,
+        decimal platformFee)
+    {
+        var driverAccount = await _paymentAccountRepo.GetByOwnerIdAsync(payment.DriverId);
         if (driverAccount == null)
             throw new KeyNotFoundException("Không tìm thấy tài khoản ví của tài xế.");
 
@@ -221,98 +349,131 @@ public class PaymentProcessingService : IPaymentService
         if (systemAccount == null)
             throw new KeyNotFoundException("Không tìm thấy tài khoản ví hệ thống của sàn.");
 
-        // 2. Giả lập trừ tiền thẻ qua cổng thanh toán (Card Payment Gateway)
-        // Tạm thời cho mặc định là thanh toán thẻ thành công
-        bool isCardSuccess = await _paymentGateway.ChargeCardAsync(request.PaymentToken, request.Amount + request.TipAmount);
-
-        if (!isCardSuccess)
-        {
-            var failedPayment = new Payments
-            {
-                PaymentId = Guid.NewGuid(),
-                TripId = request.TripId,
-                Amount = request.Amount + request.TipAmount,
-                PaymentMethod = "CARD",
-                Status = "FAILED",
-                IdempotencyKey = idempotencyKey,
-                CreatedAt = DateTime.UtcNow
-            };
-            await _paymentRepo.AddPaymentAsync(failedPayment);
-
-            return new PaymentResponseDto(
-                failedPayment.PaymentId,
-                failedPayment.TripId,
-                failedPayment.Amount,
-                failedPayment.Status,
-                "Thanh toán qua thẻ ngân hàng thất bại."
-            );
-        }
-
         // Cộng tiền vào ví tài xế và sàn
         await _paymentAccountRepo.UpdateBalanceAsync(driverAccount.AccountId, driverAccount.Balance + driverTotalReceive);
         await _paymentAccountRepo.UpdateBalanceAsync(systemAccount.AccountId, systemAccount.Balance + platformFee);
 
-        // 4. Lưu lịch sử thanh toán thành công
-        var successPayment = new Payments
-        {
-            PaymentId = Guid.NewGuid(),
-            TripId = request.TripId,
-            Amount = request.Amount + request.TipAmount,
-            PaymentMethod = "CARD",
-            Status = "SUCCESS",
-            IdempotencyKey = idempotencyKey,
-            CreatedAt = DateTime.UtcNow
-        };
-        await _paymentRepo.AddPaymentAsync(successPayment);
-
         // Ghi sổ cái:
-        // 1. Cước xe vào ví tài xế
+        // 1. Cước xe vào ví tài xế (80%)
         await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
         {
             EntryId = Guid.NewGuid(),
-            PaymentId = successPayment.PaymentId,
+            PaymentId = payment.PaymentId,
             FromAccountId = SystemConstants.CardGatewayAccountId,
             ToAccountId = driverAccount.AccountId,
             Amount = driverTripFare,
-            Description = $"Thanh toán thẻ cuốc xe {request.TripId} vào ví tài xế (80%)",
+            Description = $"Thanh toán thẻ cuốc xe {payment.TripId} vào ví tài xế (80%)",
             CreatedAt = DateTime.UtcNow
         });
 
         // 2. Tiền Tip vào ví tài xế (nếu có)
-        if (request.TipAmount > 0)
+        if (payment.TipAmount > 0)
         {
             await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
             {
                 EntryId = Guid.NewGuid(),
-                PaymentId = successPayment.PaymentId,
+                PaymentId = payment.PaymentId,
                 FromAccountId = SystemConstants.CardGatewayAccountId,
                 ToAccountId = driverAccount.AccountId,
-                Amount = request.TipAmount,
-                Description = $"Tiền boa (Tip) thẻ cuốc xe {request.TripId} vào ví tài xế",
+                Amount = payment.TipAmount,
+                Description = $"Tiền boa (Tip) thẻ cuốc xe {payment.TripId} vào ví tài xế",
                 CreatedAt = DateTime.UtcNow
             });
         }
 
-        // 3. Phí sàn thu về ví sàn
+        // 3. Phí sàn thu về ví sàn (20%)
         await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
         {
             EntryId = Guid.NewGuid(),
-            PaymentId = successPayment.PaymentId,
+            PaymentId = payment.PaymentId,
             FromAccountId = SystemConstants.CardGatewayAccountId,
             ToAccountId = systemAccount.AccountId,
             Amount = platformFee,
-            Description = $"Phí nền tảng cuốc xe {request.TripId} qua thẻ (20%)",
+            Description = $"Phí nền tảng cuốc xe {payment.TripId} qua thẻ (20%)",
             CreatedAt = DateTime.UtcNow
         });
+    }
+
+    public async Task<PaymentResponseDto> RetryPaymentAsync(Guid paymentId)
+    {
+        var payment = await _paymentRepo.GetByIdAsync(paymentId);
+
+        if (payment == null)
+        {
+            throw new KeyNotFoundException("Không tìm thấy giao dịch thanh toán.");
+        }
+
+        if (payment.PaymentMethod != "CARD")
+        {
+            throw new InvalidOperationException("Chỉ giao dịch thẻ (CARD) mới cần retry.");
+        }
+
+        // Chỉ giao dịch đang PENDING mới cần retry.
+        // Nếu đã SUCCESS/FAILED/REFUNDED -> chặn, tránh cộng tiền 2 lần.
+        if (payment.Status != "PENDING")
+        {
+            throw new InvalidOperationException("Chỉ giao dịch đang PENDING mới được retry.");
+        }
+
+        if (string.IsNullOrEmpty(payment.GatewayTransactionId))
+        {
+            throw new InvalidOperationException(
+                "Giao dịch thiếu mã tham chiếu của cổng thanh toán.");
+        }
+
+        // Hỏi lại gateway về ĐÚNG giao dịch cũ.
+        // Không charge lại, không đổi token.
+        var gatewayResult = await _paymentGateway.GetChargeStatusAsync(
+            payment.GatewayTransactionId);
+
+        // 1. Vẫn đang xử lý -> giữ nguyên PENDING, chưa chia tiền
+        if (gatewayResult.Status == PaymentGatewayStatus.PENDING)
+        {
+            return new PaymentResponseDto(
+                payment.PaymentId,
+                payment.TripId,
+                payment.Amount,
+                payment.Status,
+                "Giao dịch vẫn đang xử lý (PENDING). Vui lòng thử lại sau."
+            );
+        }
+
+        // 2. Thất bại -> chuyển FAILED, không chia tiền, không ghi ledger
+        if (gatewayResult.Status == PaymentGatewayStatus.FAILED)
+        {
+            await _paymentRepo.UpdateStatusAsync(payment.PaymentId, "FAILED");
+
+            return new PaymentResponseDto(
+                payment.PaymentId,
+                payment.TripId,
+                payment.Amount,
+                "FAILED",
+                "Giao dịch thất bại sau khi retry."
+            );
+        }
+
+        // 3. Thành công -> giờ mới chia tiền + ghi ledger + chuyển SUCCESS
+        decimal platformFee = payment.FareAmount * PLATFORM_FEE_RATE;
+        decimal driverTripFare = payment.FareAmount - platformFee;
+        decimal driverTotalReceive = driverTripFare + payment.TipAmount;
+
+        await CreditDriverAndPlatformForCardAsync(
+            payment,
+            driverTripFare,
+            driverTotalReceive,
+            platformFee);
+
+        await _paymentRepo.UpdateStatusAsync(payment.PaymentId, "SUCCESS");
 
         return new PaymentResponseDto(
-            successPayment.PaymentId,
-            successPayment.TripId,
-            successPayment.Amount,
-            successPayment.Status,
-            "Thanh toán qua thẻ thành công."
+            payment.PaymentId,
+            payment.TripId,
+            payment.Amount,
+            "SUCCESS",
+            "Retry thành công, đã thanh toán qua thẻ."
         );
     }
+
     public async Task<PaymentResponseDto> RefundAsync(Guid paymentId)
     {
         var payment = await _paymentRepo.GetByIdAsync(paymentId);

@@ -1,6 +1,7 @@
 ﻿using Moq;
 using PaymentService.Application.DTOs;
 using PaymentService.Application.Interfaces;
+using PaymentService.Application.Models;
 using PaymentService.Application.Services;
 using PaymentService.Domain.Common;
 using PaymentService.Domain.Entities;
@@ -63,6 +64,12 @@ public class PaymentProcessingServiceTests
                     It.IsAny<string>()))
             .ReturnsAsync((Payments?)null);
 
+        paymentRepository
+            .Setup(repository =>
+                repository.TryClaimPaymentAsync(
+                    It.IsAny<Payments>()))
+            .ReturnsAsync(true);
+
         accountRepository
             .Setup(repository =>
                 repository.GetByOwnerIdAsync(riderId))
@@ -118,11 +125,18 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         paymentRepository.Verify(repository =>
-            repository.AddPaymentAsync(
+            repository.TryClaimPaymentAsync(
                 It.Is<Payments>(payment =>
-                    payment.Status == "SUCCESS" &&
+                    payment.Status == "PENDING" &&
                     payment.Amount == 1100m &&
-                    payment.PaymentMethod == "WALLET")),
+                    payment.PaymentMethod == "WALLET" &&
+                    payment.IdempotencyKey == $"TRIP_PAYMENT_{tripId}")),
+            Times.Once);
+
+        paymentRepository.Verify(repository =>
+            repository.UpdateStatusAsync(
+                It.IsAny<Guid>(),
+                "SUCCESS"),
             Times.Once);
 
         ledgerRepository.Verify(repository =>
@@ -182,6 +196,12 @@ public class PaymentProcessingServiceTests
                     It.IsAny<string>()))
             .ReturnsAsync((Payments?)null);
 
+        paymentRepository
+            .Setup(repository =>
+                repository.TryClaimPaymentAsync(
+                    It.IsAny<Payments>()))
+            .ReturnsAsync(true);
+
         accountRepository
             .Setup(repository =>
                 repository.GetByOwnerIdAsync(riderId))
@@ -225,11 +245,18 @@ public class PaymentProcessingServiceTests
             Times.Never);
 
         paymentRepository.Verify(repository =>
-            repository.AddPaymentAsync(
+            repository.TryClaimPaymentAsync(
                 It.Is<Payments>(payment =>
-                    payment.Status == "FAILED" &&
+                    payment.Status == "PENDING" &&
                     payment.Amount == 1100m &&
-                    payment.PaymentMethod == "WALLET")),
+                    payment.PaymentMethod == "WALLET" &&
+                    payment.IdempotencyKey == $"TRIP_PAYMENT_{tripId}")),
+            Times.Once);
+
+        paymentRepository.Verify(repository =>
+            repository.UpdateStatusAsync(
+                It.IsAny<Guid>(),
+                "FAILED"),
             Times.Once);
 
         ledgerRepository.Verify(repository =>
@@ -280,6 +307,12 @@ public class PaymentProcessingServiceTests
                     It.IsAny<string>()))
             .ReturnsAsync((Payments?)null);
 
+        paymentRepository
+            .Setup(repository =>
+                repository.TryClaimPaymentAsync(
+                    It.IsAny<Payments>()))
+            .ReturnsAsync(true);
+
         accountRepository
             .Setup(repository =>
                 repository.GetByOwnerIdAsync(driverId))
@@ -296,7 +329,9 @@ public class PaymentProcessingServiceTests
                 gateway.ChargeCardAsync(
                     "token_123",
                     1100m))
-            .ReturnsAsync(true);
+            .ReturnsAsync(new PaymentGatewayResult(
+                PaymentGatewayStatus.SUCCEEDED,
+                "txn_test_success"));
 
         var service = new PaymentProcessingService(
             paymentRepository.Object,
@@ -331,18 +366,20 @@ public class PaymentProcessingServiceTests
                 1900m),
             Times.Once);
 
-        accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
-                systemAccount.AccountId,
-                200m),
+        paymentRepository.Verify(repository =>
+            repository.TryClaimPaymentAsync(
+                It.Is<Payments>(payment =>
+                    payment.Status == "PENDING" &&
+                    payment.Amount == 1100m &&
+                    payment.PaymentMethod == "CARD" &&
+                    payment.IdempotencyKey == $"TRIP_PAYMENT_{tripId}")),
             Times.Once);
 
         paymentRepository.Verify(repository =>
-            repository.AddPaymentAsync(
-                It.Is<Payments>(payment =>
-                    payment.Status == "SUCCESS" &&
-                    payment.Amount == 1100m &&
-                    payment.PaymentMethod == "CARD")),
+            repository.UpdateGatewayResultAsync(
+                It.IsAny<Guid>(),
+                "SUCCESS",
+                "txn_test_success"),
             Times.Once);
 
         ledgerRepository.Verify(repository =>
@@ -439,6 +476,12 @@ public class PaymentProcessingServiceTests
                     It.IsAny<string>()))
             .ReturnsAsync((Payments?)null);
 
+        paymentRepository
+            .Setup(repository =>
+                repository.TryClaimPaymentAsync(
+                    It.IsAny<Payments>()))
+            .ReturnsAsync(true);
+
         accountRepository
             .Setup(repository =>
                 repository.GetByOwnerIdAsync(driverId))
@@ -455,7 +498,10 @@ public class PaymentProcessingServiceTests
                 gateway.ChargeCardAsync(
                     "token_123",
                     1100m))
-            .ReturnsAsync(false);
+            .ReturnsAsync(new PaymentGatewayResult(
+                PaymentGatewayStatus.FAILED,
+                null,
+                "Thẻ vượt hạn mức."));
 
         var service = new PaymentProcessingService(
             paymentRepository.Object,
@@ -475,13 +521,11 @@ public class PaymentProcessingServiceTests
         var result =
             await service.ProcessTripPaymentAsync(request);
 
-        Assert.Equal("FAILED", result.Status);
-        Assert.Equal(1100m, result.Amount);
-
-        paymentGateway.Verify(gateway =>
-            gateway.ChargeCardAsync(
-                "token_123",
-                1100m),
+        paymentRepository.Verify(repository =>
+            repository.UpdateGatewayResultAsync(
+                It.IsAny<Guid>(),
+                "FAILED",
+                null),
             Times.Once);
 
         accountRepository.Verify(repository =>
@@ -489,14 +533,6 @@ public class PaymentProcessingServiceTests
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
-
-        paymentRepository.Verify(repository =>
-            repository.AddPaymentAsync(
-                It.Is<Payments>(payment =>
-                    payment.Status == "FAILED" &&
-                    payment.Amount == 1100m &&
-                    payment.PaymentMethod == "CARD")),
-            Times.Once);
 
         ledgerRepository.Verify(repository =>
             repository.AddLedgerEntryAsync(
@@ -1052,5 +1088,590 @@ public class PaymentProcessingServiceTests
             repository.GetByIdempotencyKeyAsync(
                 It.IsAny<string>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task CardPayment_WhenGatewayPending_ReturnsPendingAndMovesNoMoney()
+    {
+        var paymentRepository = new Mock<IPaymentRepository>();
+        var accountRepository = new Mock<IPaymentAccountRepository>();
+        var ledgerRepository = new Mock<ILedgerEntryRepository>();
+        var paymentGateway = new Mock<IPaymentGateway>();
+
+        var tripId = Guid.NewGuid();
+
+        paymentRepository
+            .Setup(repository =>
+                repository.GetByIdempotencyKeyAsync(
+                    It.IsAny<string>()))
+            .ReturnsAsync((Payments?)null);
+
+        paymentRepository
+            .Setup(repository =>
+                repository.TryClaimPaymentAsync(
+                    It.IsAny<Payments>()))
+            .ReturnsAsync(true);
+
+        paymentGateway
+            .Setup(gateway =>
+                gateway.ChargeCardAsync(
+                    "token_pending",
+                    1100m))
+            .ReturnsAsync(new PaymentGatewayResult(
+                PaymentGatewayStatus.PENDING,
+                "txn_pending_1"));
+
+        var service = new PaymentProcessingService(
+            paymentRepository.Object,
+            accountRepository.Object,
+            ledgerRepository.Object,
+            paymentGateway.Object);
+
+        var request = new PaymentRequestDto(
+            tripId,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            1000m,
+            PaymentMethod.CARD,
+            100m,
+            "token_pending");
+
+        var result =
+            await service.ProcessTripPaymentAsync(request);
+
+        Assert.Equal("PENDING", result.Status);
+        Assert.Equal(1100m, result.Amount);
+
+        paymentRepository.Verify(repository =>
+            repository.UpdateGatewayResultAsync(
+                It.IsAny<Guid>(),
+                "PENDING",
+                "txn_pending_1"),
+            Times.Once);
+
+        accountRepository.Verify(repository =>
+            repository.UpdateBalanceAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        ledgerRepository.Verify(repository =>
+            repository.AddLedgerEntryAsync(
+                It.IsAny<LedgerEntries>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Retry_WhenGatewaySucceeds_CreditsMoneyAndSetsSuccess()
+    {
+        var paymentRepository = new Mock<IPaymentRepository>();
+        var accountRepository = new Mock<IPaymentAccountRepository>();
+        var ledgerRepository = new Mock<ILedgerEntryRepository>();
+        var paymentGateway = new Mock<IPaymentGateway>();
+
+        var driverId = Guid.NewGuid();
+        var tripId = Guid.NewGuid();
+        var paymentId = Guid.NewGuid();
+
+        var pendingPayment = new Payments
+        {
+            PaymentId = paymentId,
+            TripId = tripId,
+            DriverId = driverId,
+            FareAmount = 1000m,
+            TipAmount = 100m,
+            Amount = 1100m,
+            PaymentMethod = "CARD",
+            Status = "PENDING",
+            GatewayTransactionId = "txn_pending_1",
+            IdempotencyKey = $"TRIP_PAYMENT_{tripId}",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        var driverAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = driverId,
+            AccountType = "DRIVER",
+            Balance = 0m,
+            Currency = "VND"
+        };
+
+        var systemAccount = new PaymentAccounts
+        {
+            AccountId = SystemConstants.SystemAccountId,
+            OwnerId = SystemConstants.SystemOwnerId,
+            AccountType = "SYSTEM",
+            Balance = 0m,
+            Currency = "VND"
+        };
+
+        paymentRepository
+            .Setup(repository => repository.GetByIdAsync(paymentId))
+            .ReturnsAsync(pendingPayment);
+
+        accountRepository
+            .Setup(repository => repository.GetByOwnerIdAsync(driverId))
+            .ReturnsAsync(driverAccount);
+
+        accountRepository
+            .Setup(repository => repository.GetByOwnerIdAsync(SystemConstants.SystemOwnerId))
+            .ReturnsAsync(systemAccount);
+
+        paymentGateway
+            .Setup(gateway => gateway.GetChargeStatusAsync("txn_pending_1"))
+            .ReturnsAsync(new PaymentGatewayResult(
+                PaymentGatewayStatus.SUCCEEDED,
+                "txn_pending_1"));
+
+        var service = new PaymentProcessingService(
+            paymentRepository.Object,
+            accountRepository.Object,
+            ledgerRepository.Object,
+            paymentGateway.Object);
+
+        var result = await service.RetryPaymentAsync(paymentId);
+
+        Assert.Equal("SUCCESS", result.Status);
+
+        // Phí sàn = 1000 * 20% = 200, tài xế nhận 800 + tip 100 = 900
+        accountRepository.Verify(repository =>
+            repository.UpdateBalanceAsync(
+                driverAccount.AccountId,
+                900m),
+            Times.Once);
+
+        accountRepository.Verify(repository =>
+            repository.UpdateBalanceAsync(
+                systemAccount.AccountId,
+                200m),
+            Times.Once);
+
+        ledgerRepository.Verify(repository =>
+            repository.AddLedgerEntryAsync(
+                It.IsAny<LedgerEntries>()),
+            Times.Exactly(3));
+
+        paymentRepository.Verify(repository =>
+            repository.UpdateStatusAsync(paymentId, "SUCCESS"),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Retry_WhenGatewayFails_SetsFailedAndMovesNoMoney()
+    {
+        var paymentRepository = new Mock<IPaymentRepository>();
+        var accountRepository = new Mock<IPaymentAccountRepository>();
+        var ledgerRepository = new Mock<ILedgerEntryRepository>();
+        var paymentGateway = new Mock<IPaymentGateway>();
+
+        var paymentId = Guid.NewGuid();
+
+        var pendingPayment = new Payments
+        {
+            PaymentId = paymentId,
+            TripId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid(),
+            FareAmount = 1000m,
+            TipAmount = 0m,
+            Amount = 1000m,
+            PaymentMethod = "CARD",
+            Status = "PENDING",
+            GatewayTransactionId = "txn_fail_1",
+            IdempotencyKey = "TRIP_PAYMENT_x",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        paymentRepository
+            .Setup(repository => repository.GetByIdAsync(paymentId))
+            .ReturnsAsync(pendingPayment);
+
+        paymentGateway
+            .Setup(gateway => gateway.GetChargeStatusAsync("txn_fail_1"))
+            .ReturnsAsync(new PaymentGatewayResult(
+                PaymentGatewayStatus.FAILED,
+                "txn_fail_1",
+                "Giao dịch bị từ chối."));
+
+        var service = new PaymentProcessingService(
+            paymentRepository.Object,
+            accountRepository.Object,
+            ledgerRepository.Object,
+            paymentGateway.Object);
+
+        var result = await service.RetryPaymentAsync(paymentId);
+
+        Assert.Equal("FAILED", result.Status);
+
+        paymentRepository.Verify(repository =>
+            repository.UpdateStatusAsync(paymentId, "FAILED"),
+            Times.Once);
+
+        accountRepository.Verify(repository =>
+            repository.UpdateBalanceAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        ledgerRepository.Verify(repository =>
+            repository.AddLedgerEntryAsync(
+                It.IsAny<LedgerEntries>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Retry_WhenGatewayStillPending_KeepsPendingAndMovesNoMoney()
+    {
+        var paymentRepository = new Mock<IPaymentRepository>();
+        var accountRepository = new Mock<IPaymentAccountRepository>();
+        var ledgerRepository = new Mock<ILedgerEntryRepository>();
+        var paymentGateway = new Mock<IPaymentGateway>();
+
+        var paymentId = Guid.NewGuid();
+
+        var pendingPayment = new Payments
+        {
+            PaymentId = paymentId,
+            TripId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid(),
+            FareAmount = 1000m,
+            TipAmount = 0m,
+            Amount = 1000m,
+            PaymentMethod = "CARD",
+            Status = "PENDING",
+            GatewayTransactionId = "txn_pending_2",
+            IdempotencyKey = "TRIP_PAYMENT_y",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        paymentRepository
+            .Setup(repository => repository.GetByIdAsync(paymentId))
+            .ReturnsAsync(pendingPayment);
+
+        paymentGateway
+            .Setup(gateway => gateway.GetChargeStatusAsync("txn_pending_2"))
+            .ReturnsAsync(new PaymentGatewayResult(
+                PaymentGatewayStatus.PENDING,
+                "txn_pending_2"));
+
+        var service = new PaymentProcessingService(
+            paymentRepository.Object,
+            accountRepository.Object,
+            ledgerRepository.Object,
+            paymentGateway.Object);
+
+        var result = await service.RetryPaymentAsync(paymentId);
+
+        Assert.Equal("PENDING", result.Status);
+
+        paymentRepository.Verify(repository =>
+            repository.UpdateStatusAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<string>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.UpdateBalanceAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        ledgerRepository.Verify(repository =>
+            repository.AddLedgerEntryAsync(
+                It.IsAny<LedgerEntries>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Retry_WhenPaymentIsNotPending_Throws()
+    {
+        var paymentRepository = new Mock<IPaymentRepository>();
+        var accountRepository = new Mock<IPaymentAccountRepository>();
+        var ledgerRepository = new Mock<ILedgerEntryRepository>();
+        var paymentGateway = new Mock<IPaymentGateway>();
+
+        var paymentId = Guid.NewGuid();
+
+        var successPayment = new Payments
+        {
+            PaymentId = paymentId,
+            TripId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid(),
+            FareAmount = 1000m,
+            Amount = 1000m,
+            PaymentMethod = "CARD",
+            Status = "SUCCESS",
+            GatewayTransactionId = "txn_done_1",
+            IdempotencyKey = "TRIP_PAYMENT_z",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        paymentRepository
+            .Setup(repository => repository.GetByIdAsync(paymentId))
+            .ReturnsAsync(successPayment);
+
+        var service = new PaymentProcessingService(
+            paymentRepository.Object,
+            accountRepository.Object,
+            ledgerRepository.Object,
+            paymentGateway.Object);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.RetryPaymentAsync(paymentId));
+
+        accountRepository.Verify(repository =>
+            repository.UpdateBalanceAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        ledgerRepository.Verify(repository =>
+            repository.AddLedgerEntryAsync(
+                It.IsAny<LedgerEntries>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CardPayment_WhenClaimFails_ReturnsExistingPaymentAndDoesNotCharge()
+    {
+        var paymentRepository = new Mock<IPaymentRepository>();
+        var accountRepository = new Mock<IPaymentAccountRepository>();
+        var ledgerRepository = new Mock<ILedgerEntryRepository>();
+        var paymentGateway = new Mock<IPaymentGateway>();
+
+        var tripId = Guid.NewGuid();
+        var existingPaymentId = Guid.NewGuid();
+
+        var existingPayment = new Payments
+        {
+            PaymentId = existingPaymentId,
+            TripId = tripId,
+            DriverId = Guid.NewGuid(),
+            FareAmount = 1000m,
+            TipAmount = 100m,
+            Amount = 1100m,
+            PaymentMethod = "CARD",
+            Status = "PENDING",
+            IdempotencyKey = $"TRIP_PAYMENT_{tripId}",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        // Lần đọc thứ nhất (đường nhanh): chưa thấy gì
+        // Lần đọc thứ hai (sau khi chiếm chỗ thất bại): thấy bản ghi của request kia
+        paymentRepository
+            .SetupSequence(repository =>
+                repository.GetByIdempotencyKeyAsync(
+                    It.IsAny<string>()))
+            .ReturnsAsync((Payments?)null)
+            .ReturnsAsync(existingPayment);
+
+        // Chiếm chỗ bị trùng khoá -> có request khác đang xử lý
+        paymentRepository
+            .Setup(repository =>
+                repository.TryClaimPaymentAsync(
+                    It.IsAny<Payments>()))
+            .ReturnsAsync(false);
+
+        var service = new PaymentProcessingService(
+            paymentRepository.Object,
+            accountRepository.Object,
+            ledgerRepository.Object,
+            paymentGateway.Object);
+
+        var request = new PaymentRequestDto(
+            tripId,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            1000m,
+            PaymentMethod.CARD,
+            100m,
+            "token_123");
+
+        var result = await service.ProcessTripPaymentAsync(request);
+
+        Assert.Equal("PENDING", result.Status);
+        Assert.Equal(existingPaymentId, result.PaymentId);
+
+        // Không được gọi cổng thanh toán -> không trừ tiền lần hai
+        paymentGateway.Verify(gateway =>
+            gateway.ChargeCardAsync(
+                It.IsAny<string>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.UpdateBalanceAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        ledgerRepository.Verify(repository =>
+            repository.AddLedgerEntryAsync(
+                It.IsAny<LedgerEntries>()),
+            Times.Never);
+    }
+    
+    [Fact]
+    public async Task WalletPayment_WhenTwoRequestsRunConcurrently_OnlyOneMovesMoney()
+    {
+        var paymentRepository = new Mock<IPaymentRepository>();
+        var accountRepository = new Mock<IPaymentAccountRepository>();
+        var ledgerRepository = new Mock<ILedgerEntryRepository>();
+        var paymentGateway = new Mock<IPaymentGateway>();
+
+        var riderId = Guid.NewGuid();
+        var driverId = Guid.NewGuid();
+        var tripId = Guid.NewGuid();
+
+        var riderAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = riderId,
+            AccountType = "RIDER",
+            Balance = 5000m,
+            Currency = "VND"
+        };
+
+        var driverAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = driverId,
+            AccountType = "DRIVER",
+            Balance = 1000m,
+            Currency = "VND"
+        };
+
+        var systemAccount = new PaymentAccounts
+        {
+            AccountId = SystemConstants.SystemAccountId,
+            OwnerId = SystemConstants.SystemOwnerId,
+            AccountType = "SYSTEM",
+            Balance = 0m,
+            Currency = "VND"
+        };
+
+        // Vùng "database" giả: dùng lock để mô phỏng tính nguyên tử
+        // của unique index trên IdempotencyKey trong MongoDB.
+        var dbLock = new object();
+        var storedPayment = (Payments?)null;
+
+        // Trễ 30ms khi đọc -> cả 2 request đều lọt qua "đường nhanh"
+        // trước khi request nào kịp chiếm chỗ.
+        paymentRepository
+            .Setup(repository =>
+                repository.GetByIdempotencyKeyAsync(
+                    It.IsAny<string>()))
+            .Returns(async () =>
+            {
+                await Task.Delay(30);
+
+                lock (dbLock)
+                {
+                    return storedPayment;
+                }
+            });
+
+        // Mô phỏng InsertOneAsync + unique index: chỉ 1 request thắng.
+        paymentRepository
+            .Setup(repository =>
+                repository.TryClaimPaymentAsync(
+                    It.IsAny<Payments>()))
+            .Returns(async (Payments payment) =>
+            {
+                await Task.Delay(50);
+
+                lock (dbLock)
+                {
+                    if (storedPayment != null)
+                    {
+                        return false;
+                    }
+
+                    storedPayment = payment;
+                    return true;
+                }
+            });
+
+        // Ghi trạng thái vào "database" giả cho nhất quán
+        paymentRepository
+            .Setup(repository =>
+                repository.UpdateStatusAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<string>()))
+            .Callback((Guid paymentId, string status) =>
+            {
+                lock (dbLock)
+                {
+                    if (storedPayment != null &&
+                        storedPayment.PaymentId == paymentId)
+                    {
+                        storedPayment.Status = status;
+                    }
+                }
+            })
+            .Returns(Task.CompletedTask);
+
+        accountRepository
+            .Setup(repository =>
+                repository.GetByOwnerIdAsync(riderId))
+            .ReturnsAsync(riderAccount);
+
+        accountRepository
+            .Setup(repository =>
+                repository.GetByOwnerIdAsync(driverId))
+            .ReturnsAsync(driverAccount);
+
+        accountRepository
+            .Setup(repository =>
+                repository.GetByOwnerIdAsync(
+                    SystemConstants.SystemOwnerId))
+            .ReturnsAsync(systemAccount);
+
+        var service = new PaymentProcessingService(
+            paymentRepository.Object,
+            accountRepository.Object,
+            ledgerRepository.Object,
+            paymentGateway.Object);
+
+        var request = new PaymentRequestDto(
+            tripId,
+            riderId,
+            driverId,
+            1000m,
+            PaymentMethod.WALLET,
+            100m);
+
+        // Bắn 2 request đồng thời cho cùng 1 TripId
+        var firstCall = service.ProcessTripPaymentAsync(request);
+        var secondCall = service.ProcessTripPaymentAsync(request);
+
+        var results = await Task.WhenAll(firstCall, secondCall);
+
+        // 1. Cả 2 đều thử chiếm chỗ, nhưng chỉ 1 thắng
+        paymentRepository.Verify(repository =>
+            repository.TryClaimPaymentAsync(
+                It.IsAny<Payments>()),
+            Times.Exactly(2));
+
+        // 2. Tiền chỉ được chuyển ĐÚNG 1 LẦN (3 ví: rider, driver, system)
+        accountRepository.Verify(repository =>
+            repository.UpdateBalanceAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Exactly(3));
+
+        // 3. Sổ cái chỉ ghi 1 lần cho cuốc xe (cước 80% + tip + phí sàn)
+        ledgerRepository.Verify(repository =>
+            repository.AddLedgerEntryAsync(
+                It.IsAny<LedgerEntries>()),
+            Times.Exactly(3));
+
+        // 4. Cả 2 request cùng trỏ về 1 bản ghi thanh toán duy nhất
+        Assert.All(results, result =>
+            Assert.Equal(results[0].PaymentId, result.PaymentId));
+
+        // 5. Đúng 1 request là "chủ", 1 request bị chặn idempotent
+        Assert.Single(results, result =>
+            result.Message.Contains("Idempotent"));
     }
 }

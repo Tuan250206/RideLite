@@ -45,6 +45,31 @@ public class PaymentsController : ControllerBase
         }
     }
     
+    [HttpPost("{paymentId:guid}/retry")]
+    public async Task<IActionResult> RetryPayment(Guid paymentId)
+    {
+        try
+        {
+            var result = await _paymentService.RetryPaymentAsync(paymentId);
+
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new
+            {
+                message = ex.Message
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new
+            {
+                message = ex.Message
+            });
+        }
+    }
+
     [HttpPost("{paymentId:guid}/refund")]
     public async Task<IActionResult> RefundPayment(Guid paymentId)
     {

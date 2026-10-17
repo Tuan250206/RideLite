@@ -35,4 +35,31 @@ public class PaymentRepository : IPaymentRepository
         var update = Builders<Payments>.Update.Set(p => p.Status, status);
         await _collection.UpdateOneAsync(filter, update); 
     }
+
+    public async Task<bool> TryClaimPaymentAsync(Payments payment)
+    {
+        try
+        {
+            await _collection.InsertOneAsync(payment);
+            return true;
+        }
+        catch (MongoWriteException ex)
+            when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+        {
+            // Đã có bản ghi cùng IdempotencyKey -> có request khác đang xử lý
+            return false;
+        }
+    }
+
+    public async Task UpdateGatewayResultAsync(
+        Guid paymentId,
+        string status,
+        string? gatewayTransactionId)
+    {
+        var filter = Builders<Payments>.Filter.Eq(p => p.PaymentId, paymentId);
+        var update = Builders<Payments>.Update
+            .Set(p => p.Status, status)
+            .Set(p => p.GatewayTransactionId, gatewayTransactionId);
+        await _collection.UpdateOneAsync(filter, update);
+    }
 }
