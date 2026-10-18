@@ -30,6 +30,8 @@ public class TripRepository : ITripRepository
             TripId = trip.TripId,
             RiderId = trip.RiderId,
             VehicleType = trip.VehicleType,
+            PickupAddress = trip.PickupAddress,
+            DropoffAddress = trip.DropoffAddress,
             PickupLat = trip.PickupLat,
             PickupLng = trip.PickupLng,
             DropoffLat = trip.DropoffLat,
@@ -40,8 +42,9 @@ public class TripRepository : ITripRepository
         // Serialize theo chuẩn camelCase để MassTransit đọc chuẩn 100%
         var options = new JsonSerializerOptions 
         { 
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            PropertyNameCaseInsensitive = true
+            // PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            // PropertyNameCaseInsensitive = true,
+            Converters = { new JsonStringEnumConverter() }
         };
         var payloadJson = JsonSerializer.Serialize(tripCreatedEvent, options);
 

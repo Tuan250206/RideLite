@@ -30,53 +30,23 @@ builder.Services.AddCors(options =>
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<TripCreatedConsumer>();
-    x.AddConsumer<TripCompletedConsumer>();
-    x.AddConsumer<DriverRejectedConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
-        cfg.Host("localhost", "/", h =>
+        cfg.Host(builder.Configuration["RabbitMQ:Host"] ?? "localhost", "/", h =>
         {
-            h.Username("guest");
-            h.Password("guest");
+            h.Username(builder.Configuration["RabbitMQ:Username"] ?? "guest");
+            h.Password(builder.Configuration["RabbitMQ:Password"] ?? "guest");
         });
 
-        // Dùng Raw JSON toàn cục
-        cfg.ClearSerialization();
-        cfg.UseRawJsonSerializer();
-
-        cfg.ReceiveEndpoint("trip-created-queue", e =>
+        // Cấu hình MassTransit đọc JSON không phân biệt hoa thường (camelCase -> PascalCase)
+        cfg.ConfigureJsonSerializerOptions(options =>
         {
-            e.ConfigureConsumeTopology = false;
-            e.Bind("trip_events", s =>
-            {
-                s.RoutingKey = "tripcreatedevent";
-                s.ExchangeType = "topic";
-            });
-            e.ConfigureConsumer<TripCreatedConsumer>(context);
+            options.PropertyNameCaseInsensitive = true;
+            return options;
         });
 
-        cfg.ReceiveEndpoint("trip-completed-queue", e =>
-        {
-            e.ConfigureConsumeTopology = false;
-            e.Bind("trip_events", s =>
-            {
-                s.RoutingKey = "tripcompletedevent";
-                s.ExchangeType = "topic";
-            });
-            e.ConfigureConsumer<TripCompletedConsumer>(context);
-        });
-
-        cfg.ReceiveEndpoint("driver-rejected-queue", e =>
-        {
-            e.ConfigureConsumeTopology = false;
-            e.Bind("trip_events", s =>
-            {
-                s.RoutingKey = "driverrejectedevent";
-                s.ExchangeType = "topic";
-            });
-            e.ConfigureConsumer<DriverRejectedConsumer>(context);
-        });
+        cfg.ConfigureEndpoints(context);
     });
 });
 

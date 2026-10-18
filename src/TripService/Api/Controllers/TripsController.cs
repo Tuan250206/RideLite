@@ -42,37 +42,29 @@ public class TripsController : ControllerBase
         return Ok(new { message = "Tạo chuyến đi thành công", tripId = result.TripId });
     }
 
-    // 2. Lấy thông tin chuyến đi theo TripId
-    // [HttpGet("{id:guid}")]
-    // public async Task<IActionResult> GetTripById(Guid id)
-    // {
-    //     var response = await _tripService.GetTripByIdAsync(id);
-    //     if (response == null) 
-    //     {
-    //         _logger.LogWarning("==> [WARN] Không tìm thấy chuyến đi với TripId: {TripId}", id);
-    //         return NotFound(new { message = "Không tìm thấy chuyến đi." });
-    //     }
-
-    //     // --- IN THÔNG BÁO RA CONSOLE ---
-    //     _logger.LogInformation("==> [SUCCESS] Đã truy vấn thành công thông tin chuyến đi TripId: {TripId} | Status: {Status}", id, response.Status);
-
-    //     return Ok(response);
-    // }
-
+    //2. Lấy thông tin chuyến đi theo TripId
     [HttpGet("{id:guid}")]
-public async Task<IActionResult> GetTripById(Guid id)
-{
-    _logger.LogInformation("==> [GET TRIP] Đang tìm TripId: {TripId}", id);
-
-    var response = await _tripService.GetTripByIdAsync(id);
-    if (response == null) 
+    public async Task<IActionResult> GetTripById(Guid id)
     {
-        _logger.LogWarning("==> [GET TRIP FAILED] Không tìm thấy TripId: {TripId} trong CSDL!", id);
-        return NotFound(new { message = $"Không tìm thấy chuyến đi có ID: {id}" });
-    }
+        try
+        {
+            var response = await _tripService.GetTripByIdAsync(id);
+            if (response == null) 
+            {
+                _logger.LogWarning("==> [WARN] Không tìm thấy chuyến đi với TripId: {TripId}", id);
+                return NotFound(new { message = "Không tìm thấy chuyến đi." });
+            }
 
-    return Ok(response);
-}
+            _logger.LogInformation("==> [SUCCESS] Đã truy vấn thành công thông tin chuyến đi TripId: {TripId} | Status: {Status}", id, response.Status);
+
+            return Ok(response);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "==> [ERROR] Lỗi khi lấy thông tin TripId: {TripId}", id);
+            return StatusCode(500, new { message = "Lỗi xử lý hệ thống", error = ex.Message });
+        }
+    }
 
     // 3. Tài xế chấp nhận chuyến đi
     [HttpPost("{id:guid}/driver-accept")]

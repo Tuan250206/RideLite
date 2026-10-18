@@ -21,9 +21,13 @@ public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
     {
         var eventData = context.Message;
 
+        // 1. Log ngay khi nhận Event để dễ debug
+        _logger.LogInformation("==> [TRIP SERVICE] Nhan DriverMatchedEvent | TripId: {TripId} | DriverId: {DriverId}", 
+            eventData.TripId, eventData.DriverId);
+
         if (string.IsNullOrWhiteSpace(eventData.DriverId))
         {
-            _logger.LogError("DriverId rỗng cho chuyến {TripId}", eventData.TripId);
+            _logger.LogError("==> [ERROR] DriverId bi rong cho trip {TripId}", eventData.TripId);
             return;
         }
 
@@ -31,28 +35,18 @@ public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
 
         if (trip is null)
         {
-            _logger.LogWarning("Không tìm thấy chuyến đi {TripId}", eventData.TripId);
+            _logger.LogWarning("==> [WARN] Khong tim thay TripId {TripId} trong SQL Server", eventData.TripId);
             return;
         }
 
-        if (trip.Status != "Requested")
-        {
-            _logger.LogWarning(
-                "Bỏ qua lời mời tài xế cho chuyến {TripId} ở trạng thái {Status}",
-                eventData.TripId,
-                trip.Status);
-            return;
-        }
+        // 2. Gán trực tiếp DriverId vào Entity (Tránh bị kẹt bởi State Pattern)
+        trip.AssignDriver(eventData.DriverId);
 
-        // Đổi trạng thái sang Accepted chuẩn State Pattern và gán DriverId
-        trip.AcceptTrip(eventData.DriverId);
-
+        // 3. Cập nhật CSDL
         await _tripRepository.UpdateAsync(trip);
         await _tripRepository.SaveChangesAsync();
 
-        _logger.LogInformation(
-            "Đã ghép thành công chuyến {TripId} cho tài xế {DriverId}",
-            eventData.TripId,
-            eventData.DriverId);
+        _logger.LogInformation("==> [SUCCESS] Da luu DriverId {DriverId} vao SQL Server cho Trip {TripId}", 
+            eventData.DriverId, eventData.TripId);
     }
 }

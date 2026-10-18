@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TripService.Domain;
 
 public class Trip
@@ -34,6 +36,7 @@ public class Trip
     public DateTime? CompletedAt { get; private set; }
 
     // Quản lý trạng thái thông qua State Pattern
+    [JsonIgnore]
     public TripState State { get; private set; } = new RequestedState();
 
     // Trường Status dạng string để EF Core lưu trực tiếp vào CSDL (varchar(30))

@@ -5,6 +5,8 @@ public class TripCreatedEvent
 {
     public Guid TripId { get; set; }
     public Guid RiderId { get; set; }
+    public string PickupAddress { get; set; } = string.Empty;
+    public string DropoffAddress { get; set; } = string.Empty;
     public decimal PickupLat { get; set; }
     public decimal PickupLng { get; set; }
     public decimal DropoffLat { get; set; }

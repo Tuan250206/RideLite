@@ -1,3 +1,5 @@
+using Matching.Domain;
+
 namespace SwiftRide.Events;   // hoặc namespace hiện tại của bạn
 
 public class TripCreatedEvent
