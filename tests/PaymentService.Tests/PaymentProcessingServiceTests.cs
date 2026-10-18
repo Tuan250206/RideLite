@@ -1,7 +1,9 @@
-﻿using Moq;
+using Moq;
 using PaymentService.Application.DTOs;
+using PaymentService.Application.Factories;
 using PaymentService.Application.Interfaces;
 using PaymentService.Application.Models;
+using PaymentService.Application.Processors;
 using PaymentService.Application.Services;
 using PaymentService.Domain.Common;
 using PaymentService.Domain.Entities;
@@ -12,6 +14,36 @@ namespace PaymentService.Tests;
 
 public class PaymentProcessingServiceTests
 {
+    // Tạo service với factory thật + 2 processor thật (WALLET/CARD),
+    // dùng chung mock repo/gateway để verify được số lần gọi.
+    private static PaymentProcessingService CreateService(
+        Mock<IPaymentRepository> paymentRepository,
+        Mock<IPaymentAccountRepository> accountRepository,
+        Mock<ILedgerEntryRepository> ledgerRepository,
+        Mock<IPaymentGateway> paymentGateway)
+    {
+        var processorFactory = new PaymentMethodProcessorFactory(
+            new IPaymentMethodProcessor[]
+            {
+                new WalletPaymentProcessor(
+                    paymentRepository.Object,
+                    accountRepository.Object,
+                    ledgerRepository.Object),
+                new CardPaymentProcessor(
+                    paymentRepository.Object,
+                    accountRepository.Object,
+                    ledgerRepository.Object,
+                    paymentGateway.Object)
+            });
+
+        return new PaymentProcessingService(
+            paymentRepository.Object,
+            accountRepository.Object,
+            ledgerRepository.Object,
+            paymentGateway.Object,
+            processorFactory);
+    }
+
     [Fact]
     public async Task WalletPayment_WithEnoughBalance_ReturnsSuccess()
     {
@@ -86,11 +118,11 @@ public class PaymentProcessingServiceTests
                     SystemConstants.SystemOwnerId))
             .ReturnsAsync(systemAccount);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             tripId,
@@ -218,11 +250,11 @@ public class PaymentProcessingServiceTests
                     SystemConstants.SystemOwnerId))
             .ReturnsAsync(systemAccount);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             tripId,
@@ -333,11 +365,11 @@ public class PaymentProcessingServiceTests
                 PaymentGatewayStatus.SUCCEEDED,
                 "txn_test_success"));
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             tripId,
@@ -402,11 +434,11 @@ public class PaymentProcessingServiceTests
         var paymentGateway =
             new Mock<IPaymentGateway>();
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             Guid.NewGuid(),
@@ -503,11 +535,11 @@ public class PaymentProcessingServiceTests
                 null,
                 "Thẻ vượt hạn mức."));
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             tripId,
@@ -651,11 +683,11 @@ public class PaymentProcessingServiceTests
                 repository.GetByPaymentIdAsync(paymentId))
             .ReturnsAsync(originalLedgerEntries);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var result =
             await service.RefundAsync(paymentId);
@@ -719,11 +751,11 @@ public class PaymentProcessingServiceTests
                 repository.GetByIdAsync(paymentId))
             .ReturnsAsync(payment);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var exception =
             await Assert.ThrowsAsync<InvalidOperationException>(
@@ -868,11 +900,11 @@ public class PaymentProcessingServiceTests
                     1100m))
             .ReturnsAsync(true);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var result =
             await service.RefundAsync(paymentId);
@@ -935,11 +967,11 @@ public class PaymentProcessingServiceTests
                     $"TRIP_PAYMENT_{tripId}"))
             .ReturnsAsync(existingPayment);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             tripId,
@@ -994,11 +1026,11 @@ public class PaymentProcessingServiceTests
         var paymentGateway =
             new Mock<IPaymentGateway>();
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             Guid.Empty,
@@ -1028,11 +1060,11 @@ public class PaymentProcessingServiceTests
         var ledgerRepository = new Mock<ILedgerEntryRepository>();
         var paymentGateway = new Mock<IPaymentGateway>();
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             Guid.NewGuid(),
@@ -1062,11 +1094,11 @@ public class PaymentProcessingServiceTests
         var ledgerRepository = new Mock<ILedgerEntryRepository>();
         var paymentGateway = new Mock<IPaymentGateway>();
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             Guid.NewGuid(),
@@ -1121,11 +1153,11 @@ public class PaymentProcessingServiceTests
                 PaymentGatewayStatus.PENDING,
                 "txn_pending_1"));
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             tripId,
@@ -1224,11 +1256,11 @@ public class PaymentProcessingServiceTests
                 PaymentGatewayStatus.SUCCEEDED,
                 "txn_pending_1"));
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var result = await service.RetryPaymentAsync(paymentId);
 
@@ -1293,11 +1325,11 @@ public class PaymentProcessingServiceTests
                 "txn_fail_1",
                 "Giao dịch bị từ chối."));
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var result = await service.RetryPaymentAsync(paymentId);
 
@@ -1354,11 +1386,11 @@ public class PaymentProcessingServiceTests
                 PaymentGatewayStatus.PENDING,
                 "txn_pending_2"));
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var result = await service.RetryPaymentAsync(paymentId);
 
@@ -1410,11 +1442,11 @@ public class PaymentProcessingServiceTests
             .Setup(repository => repository.GetByIdAsync(paymentId))
             .ReturnsAsync(successPayment);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.RetryPaymentAsync(paymentId));
@@ -1472,11 +1504,11 @@ public class PaymentProcessingServiceTests
                     It.IsAny<Payments>()))
             .ReturnsAsync(false);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             tripId,
@@ -1627,11 +1659,11 @@ public class PaymentProcessingServiceTests
                     SystemConstants.SystemOwnerId))
             .ReturnsAsync(systemAccount);
 
-        var service = new PaymentProcessingService(
-            paymentRepository.Object,
-            accountRepository.Object,
-            ledgerRepository.Object,
-            paymentGateway.Object);
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
 
         var request = new PaymentRequestDto(
             tripId,

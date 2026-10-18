@@ -74,6 +74,10 @@ builder.Services.AddScoped<IPaymentService, PaymentProcessingService>();
 
 builder.Services.AddScoped<IPaymentGateway, MockCardPaymentGateway>();
 
+builder.Services.AddScoped<IPaymentMethodProcessorFactory, PaymentMethodProcessorFactory>();
+builder.Services.AddScoped<IPaymentMethodProcessor, CardPaymentProcessor>();
+builder.Services.AddScoped<IPaymentMethodProcessor, WalletPaymentProcessor>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
