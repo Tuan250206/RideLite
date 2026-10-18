@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwiftRide - Thêm tài xế</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="../../css/driver.css">
+</head>
+<body>
+  <div class="container driver-page add-driver-page">
+    <h1>Thêm tài xế</h1>
+    <p class="subtitle">POST /api/Drivers</p>
+
+    <div class="add-driver-nav">
+      <a href="../home.html">Chọn khu vực</a>
+      <a href="drivers.html">Khu vực tài xế</a>
+      <a href="add-driver.html" class="active">Thêm tài xế demo</a>
+    </div>
+
+    <div class="form-group">
+      <label for="driverId">Driver ID (để trống để tạo GUID)</label>
+      <input id="driverId" placeholder="Để trống để hệ thống tạo GUID">
+    </div>
+
+    <div class="form-group">
+      <label>Họ tên</label>
+      <input id="fullName" value="Nguyen Van A">
+    </div>
+
+    <div class="row-2">
+      <div class="form-group">
+        <label>SĐT</label>
+        <input id="phone" value="0901111222">
+      </div>
+      <div class="form-group">
+        <label>Loại xe</label>
+        <input id="vehicleType" value="Car">
+      </div>
+    </div>
+
+    <div class="row-2">
+      <div class="form-group">
+        <label>Biển số</label>
+        <input id="licensePlate" value="51A-11111">
+      </div>
+      <div class="form-group">
+        <label>Đánh giá</label>
+        <input id="rating" type="number" step="0.1" value="4.9">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Tọa độ (Lng · Lat)</label>
+      <div class="coords">
+        <input id="lng" type="number" step="any" value="106.6302">
+        <input id="lat" type="number" step="any" value="10.8233">
+      </div>
+    </div>
+
+    <button id="addDriverButton" class="btn-primary" type="button">Thêm tài xế</button>
+    <p id="status" class="status"></p>
+  </div>
+
+  <script src="../../js/shared/api.js"></script>
+  <script src="../../js/driver/add-driver.js"></script>
+</body>
+</html>

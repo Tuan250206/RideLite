@@ -1,0 +1,168 @@
+.timeline {
+  width: 100%;
+  height: 8px;
+  margin: 24px auto;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e0e0e0;
+}
+
+.timeline-progress {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: #00b14f;
+}
+
+.timeline-progress.is-filling {
+  animation: search-progress-fill 5s linear forwards;
+}
+
+@keyframes search-progress-fill {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline-progress.is-filling {
+    width: 100%;
+    animation: none;
+  }
+}
+
+.rider-result-page {
+  max-width: 680px;
+  text-align: center;
+}
+
+.rider-centered {
+  text-align: center;
+}
+
+.trip-id {
+  margin-top: 12px;
+  color: #888;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.driver-info {
+  margin: 20px auto 0;
+  padding: 16px 20px;
+  max-width: 520px;
+  border: 1px solid #c8e6d0;
+  border-radius: 12px;
+  background: #f0faf4;
+  text-align: left;
+}
+
+.driver-info h2 {
+  margin: 0 0 10px;
+  color: #168444;
+  font-size: 18px;
+}
+
+.driver-info p,
+.matched-driver-info p {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.driver-info [role="status"] {
+  color: #666;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.text-link {
+  display: inline-block;
+  margin-top: 24px;
+  color: #008e40;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
+.result-error-title {
+  color: #d95545;
+}
+
+.matched-title {
+  color: #00b14f;
+}
+
+.matched-driver-info {
+  margin-top: 24px;
+  padding: 20px;
+  border-radius: 12px;
+  background: #f8f9fa;
+  text-align: left;
+}
+
+.matched-home-link {
+  margin-top: 24px;
+}
+
+.result-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.button-link {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+
+.btn-secondary {
+  width: 100%;
+  padding: 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #666;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.btn-secondary:hover {
+  background: #555;
+}
+
+.btn-gps {
+  width: 100%;
+  margin-top: 4px;
+  padding: 12px;
+  background: #e9f8ef;
+  border: 1px solid #c8e6d0;
+  border-radius: 10px;
+  color: #008e40;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-gps:hover {
+  background: #d8f3e3;
+}
+
+.btn-gps:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gps-hint {
+  margin-top: 6px;
+  color: #888;
+  font-size: 12px;
+  line-height: 1.4;
+}
