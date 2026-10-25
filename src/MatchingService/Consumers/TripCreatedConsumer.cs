@@ -43,6 +43,7 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
             await _publishEndpoint.Publish(new DriverMatchedEvent
             {
                 TripId = message.TripId,
+                RiderId = message.RiderId,
                 DriverId = availableDriver.DriverId,
                 DriverName = availableDriver.Name
             });
@@ -54,7 +55,8 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
             // Bắn event báo không tìm thấy tài xế
             await _publishEndpoint.Publish(new NoDriverAvailableEvent
             {
-                TripId = message.TripId
+                TripId = message.TripId,
+                RiderId = message.RiderId
             });
         }
 

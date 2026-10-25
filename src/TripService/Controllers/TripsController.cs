@@ -83,6 +83,7 @@ public class TripsController : ControllerBase
             await _publishEndpoint.Publish(new TripCompletedEvent
             {
                 TripId = trip.Id,
+                RiderId = trip.RiderId,
                 DriverId = trip.DriverId
             });
         }
