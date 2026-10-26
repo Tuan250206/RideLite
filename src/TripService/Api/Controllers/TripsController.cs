@@ -108,4 +108,74 @@ public class TripsController : ControllerBase
             status = trip.Status
         });
     }
+
+    // 4. Lấy danh sách các chuyến đi đang tìm tài xế (Status = "Requested")
+    [HttpGet("searching")]
+    public async Task<IActionResult> GetSearchingTrips()
+    {
+        try
+        {
+            // Lấy các chuyến có trạng thái là "Requested" từ database
+            var searchingTrips = await _tripRepository.GetByStatusAsync("Requested"); // Hoặc dùng lệnh query phù hợp với Repository của bạn
+            
+            return Ok(searchingTrips);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "==> [ERROR] Lỗi khi lấy danh sách chuyến đang chờ.");
+            return StatusCode(500, new { message = "Lỗi hệ thống", error = ex.Message });
+        }
+    }
+
+    // 5. Tài xế đón khách (Accepted -> PickedUp)
+    [HttpPost("{id:guid}/pickup")]
+    public async Task<IActionResult> PickupTrip(Guid id, [FromBody] DriverActionRequest request)
+    {
+        var trip = await _tripRepository.GetByIdAsync(id);
+        if (trip == null) return NotFound(new { message = "Không tìm thấy chuyến đi." });
+
+        if (trip.DriverId != request.DriverId)
+        {
+            return Conflict(new { message = "Tài xế không có quyền thao tác chuyến này." });
+        }
+
+        try
+        {
+            trip.PickupRider();
+            await _tripRepository.UpdateAsync(trip);
+            await _tripRepository.SaveChangesAsync();
+
+            _logger.LogInformation("==> [SUCCESS] Tài xế đã đón khách thành công cho TripId: {TripId}", id);
+            return Ok(new { message = "Đã đón khách thành công.", status = trip.Status });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
+
+    // 6. Hoàn thành chuyến đi (PickedUp -> Completed)
+    [HttpPost("{id:guid}/complete")]
+    public async Task<IActionResult> CompleteTrip(Guid id, [FromBody] CompleteTripRequest request)
+    {
+        var trip = await _tripRepository.GetByIdAsync(id);
+        if (trip == null) return NotFound(new { message = "Không tìm thấy chuyến đi." });
+
+        try
+        {
+            trip.CompleteTrip(request.Rating);
+            await _tripRepository.UpdateAsync(trip);
+            await _tripRepository.SaveChangesAsync();
+
+            _logger.LogInformation("==> [SUCCESS] Hoàn thành chuyến đi TripId: {TripId}", id);
+            
+            // 👉 (Tùy chọn theo đồ án): Tại đây bạn có thể bắn sự kiện sang Payment Service hoặc Outbox Table
+            
+            return Ok(new { message = "Chuyến đi đã hoàn thành.", status = trip.Status });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
 }

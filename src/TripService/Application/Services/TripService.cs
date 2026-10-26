@@ -69,4 +69,42 @@ public class TripService : ITripService
             CompletedAt = trip.CompletedAt
         };
     }
+
+    public async Task AcceptTripAsync(Guid tripId, string driverId)
+    {
+        var trip = await _tripRepository.GetByIdAsync(tripId) 
+                   ?? throw new KeyNotFoundException("Không tìm thấy chuyến đi.");
+
+        trip.AcceptTrip(driverId);
+        
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+    }
+
+    public async Task PickupTripAsync(Guid tripId, string driverId)
+    {
+        var trip = await _tripRepository.GetByIdAsync(tripId) 
+                   ?? throw new KeyNotFoundException("Không tìm thấy chuyến đi.");
+
+        if (trip.DriverId != driverId)
+        {
+            throw new UnauthorizedAccessException("Tài xế không có quyền thao tác chuyến này.");
+        }
+
+        trip.PickupRider();
+        
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+    }
+
+    public async Task CompleteTripAsync(Guid tripId, int? rating)
+    {
+        var trip = await _tripRepository.GetByIdAsync(tripId) 
+                   ?? throw new KeyNotFoundException("Không tìm thấy chuyến đi.");
+
+        trip.CompleteTrip(rating);
+        
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+    }
 }

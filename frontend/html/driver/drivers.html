@@ -1,49 +1,37 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SwiftRide - Tài xế</title>
-  <link rel="stylesheet" href="../../css/style.css">
-  <link rel="stylesheet" href="../../css/driver.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SwiftRide - Bảng điều khiển Tài xế</title>
+    <!-- Đường dẫn CSS chuẩn dựa theo cây thư mục của bạn -->
+    <link rel="stylesheet" href="../../css/driver.css">
 </head>
 <body>
-  <main class="container driver-page">
-    <nav class="page-nav" aria-label="Điều hướng">
-      <span class="page-nav-current">Tài xế</span>
-      <a href="../home.html">Chọn khu vực</a>
-    </nav>
-    <p class="eyebrow">SWIFTRIDE · DRIVER</p>
-    <h1>Khu vực tài xế</h1>
-    <p class="subtitle">Nhận hoặc từ chối chuyến</p>
 
-    <div class="form-group">
-      <label for="driverId">Driver ID</label>
-      <input id="driverId" placeholder="Nhập Driver ID của tài xế">
+    <div class="container">
+        <h2>🚗 Bảng điều khiển Tài xế</h2>
+
+        <!-- 1. Khung hiển thị chuyến đi đang thực hiện (Sẽ hiện ra sau khi bấm Nhận chuyến) -->
+        <div id="activeTripContainer" style="display: none;" class="active-trip-box">
+            <h3>📍 Chuyến đi hiện tại</h3>
+            <div id="activeTripDetails"></div>
+            <div class="action-buttons">
+                <button id="btnPickup" class="btn pickup-btn">1. Đã đón khách</button>
+                <button id="btnComplete" class="btn complete-btn">2. Hoàn thành chuyến</button>
+            </div>
+        </div>
+
+        <!-- 2. Khung danh sách cuốc xe chờ nhận -->
+        <div id="availableTripsSection">
+            <h3>📋 Danh sách cuốc xe đang chờ</h3>
+            <div id="tripList">
+                Đang tải danh sách chuyến đi...
+            </div>
+        </div>
     </div>
-    <div class="form-group">
-      <label for="tripId">Trip ID được đề xuất</label>
-      <input id="tripId" placeholder="Dán TripId từ chuyến vừa match">
-    </div>
 
-    <button id="loadInviteButton" class="btn-primary" type="button">Hiện lời mời</button>
-
-    <section id="invite" class="invite-box" hidden aria-live="polite">
-      <p><strong>Lời mời chuyến mới</strong></p>
-      <p>TripId: <span id="showTripId">—</span></p>
-      <p>Tài xế: <span id="showDriverId">—</span></p>
-      <p>Điểm đón: gần vị trí của bạn</p>
-
-      <div class="btn-row">
-        <button class="btn-accept" id="btnAccept" type="button">Nhận</button>
-        <button class="btn-reject" id="btnReject" type="button">Từ chối</button>
-      </div>
-    </section>
-
-    <p id="status" class="status"></p>
-  </main>
-
-  <script src="../../js/shared/api.js"></script>
-  <script src="../../js/driver/invites.js"></script>
+    <!-- Đường dẫn JS chuẩn dựa theo cây thư mục của bạn -->
+    <script src="../../js/driver/invites.js"></script>
 </body>
 </html>

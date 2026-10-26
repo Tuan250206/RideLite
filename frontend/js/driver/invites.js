@@ -1,170 +1,120 @@
-const DRIVER_POLL_INTERVAL = 2000;
-let invitePollingId;
-let isLoadingInvite = false;
-let isActionInProgress = false;
-let rejectedDriverId = null;
+const currentDriverId = "seed-q7-car7";
 
-const tripIdInput = document.getElementById("tripId");
-const driverIdInput = document.getElementById("driverId");
-const status = document.getElementById("status");
-const invite = document.getElementById("invite");
-const btnAccept = document.getElementById("btnAccept");
-const btnReject = document.getElementById("btnReject");
-const loadInviteButton = document.getElementById("loadInviteButton");
+// 1. Tải danh sách các cuốc xe đang chờ (Status = Requested)
+function loadAvailableTrips() {
+    fetch('http://localhost:5002/api/trips/searching')
+        .then(response => {
+            if (!response.ok) throw new Error('Không thể tải danh sách cuốc xe.');
+            return response.json();
+        })
+        .then(trips => {
+            const tripListContainer = document.getElementById('tripList');
+            
+            if (!trips || trips.length === 0) {
+                tripListContainer.innerHTML = '<p>Hiện tại không có cuốc xe nào đang chờ tài xế.</p>';
+                return;
+            }
 
-function setStatus(message, type = "loading") {
-  status.textContent = message;
-  status.className = `status ${type}`;
+            let htmlContent = '';
+            trips.forEach(trip => {
+                htmlContent += `
+                    <div class="trip-card">
+                        <div class="trip-details">
+                            <p><b>Mã chuyến:</b> ${trip.tripId}</p>
+                            <p><b>Điểm đón:</b> ${trip.pickupAddress}</p>
+                            <p><b>Điểm trả:</b> ${trip.dropoffAddress}</p>
+                        </div>
+                        <button class="btn accept-btn" onclick="acceptTrip('${trip.tripId}')">Nhận chuyến</button>
+                    </div>
+                `;
+            });
+            tripListContainer.innerHTML = htmlContent;
+        })
+        .catch(error => {
+            console.error('Lỗi:', error);
+            document.getElementById('tripList').innerHTML = '<p style="color: #e74c3c;">Hiện không có cuốc xe nào đang chờ hoặc lỗi kết nối server.</p>';
+        });
 }
 
-function startInvitePolling() {
-  if (invitePollingId) return;
-  invitePollingId = setInterval(() => loadInvite(true), DRIVER_POLL_INTERVAL);
+// 2. Tài xế bấm "Nhận chuyến"
+function acceptTrip(tripId) {
+    fetch(`http://localhost:5002/api/trips/${tripId}/driver-accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ driverId: currentDriverId })
+    })
+    .then(response => {
+        if (response.ok) {
+            alert("Nhận chuyến thành công!");
+            currentActiveTripId = tripId;
+            showActiveTripSection(tripId);
+        } else {
+            return response.json().then(err => { alert(err.message || "Lỗi khi nhận chuyến!"); });
+        }
+    })
+    .catch(error => {
+        console.error('Lỗi khi nhận chuyến:', error);
+        alert("Lỗi kết nối đến server backend!");
+    });
 }
 
-function stopInvitePolling() {
-  clearInterval(invitePollingId);
-  invitePollingId = null;
+// 3. Hiển thị khung chuyến đi đang thực hiện
+function showActiveTripSection(tripId) {
+    document.getElementById('availableTripsSection').style.display = 'none';
+    document.getElementById('activeTripContainer').style.display = 'block';
+    document.getElementById('activeTripDetails').innerHTML = `
+        <p><b>Mã chuyến:</b> ${tripId}</p>
+        <p><b>Trạng thái:</b> <span style="color: #27ae60; font-weight: bold;">Đã nhận chuyến (Accepted)</span></p>
+    `;
+
+    // Gán sự kiện cho các nút
+    document.getElementById('btnPickup').onclick = () => pickupTrip(tripId);
+    document.getElementById('btnComplete').onclick = () => completeTrip(tripId);
 }
 
-async function loadInvite(silent = false) {
-  if (isLoadingInvite || isActionInProgress) return;
-
-  const tripId = tripIdInput.value.trim();
-  const enteredDriverId = driverIdInput.value.trim();
-
-  if (!tripId) {
-    if (!silent) setStatus("Nhập Trip ID để kiểm tra lời mời.", "error");
-    return;
-  }
-
-  isLoadingInvite = true;
-  if (!silent) {
-    loadInviteButton.disabled = true;
-    setStatus("Đang kiểm tra lời mời...");
-  }
-
-  try {
-    const trip = await getTrip(tripId);
-    if (trip.status !== "Requested") {
-      invite.hidden = true;
-      stopInvitePolling();
-      setStatus(
-        trip.status === "Accepted"
-          ? "Chuyến đã được tài xế nhận."
-          : `Chuyến không còn chờ tài xế. Trạng thái: ${trip.status}.`,
-        trip.status === "Accepted" ? "success" : "error"
-      );
-      return;
+// 4. Gọi API Đón khách (Pickup)
+async function pickupTrip(tripId) {
+    try {
+        const response = await fetch(`http://localhost:5002/api/trips/${tripId}/pickup`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ driverId: currentDriverId })
+        });
+        if (response.ok) {
+            alert("Đã đón khách thành công!");
+            document.getElementById('activeTripDetails').innerHTML = `
+                <p><b>Mã chuyến:</b> ${tripId}</p>
+                <p><b>Trạng thái:</b> <span style="color: #2980b9; font-weight: bold;">Đã đón khách - Đang di chuyển (PickedUp)</span></p>
+            `;
+        } else {
+            alert("Không thể thực hiện đón khách!");
+        }
+    } catch (error) {
+        console.error('Lỗi khi đón khách:', error);
     }
-
-    if (!trip.driverId) {
-      invite.hidden = true;
-      setStatus("Chưa có tài xế được đề xuất. Đang tự kiểm tra lại...");
-      startInvitePolling();
-      return;
-    }
-
-    if (rejectedDriverId &&
-        trip.driverId.toLowerCase() === rejectedDriverId.toLowerCase()) {
-      setStatus("Đã gửi từ chối. Đang chờ hệ thống đề xuất tài xế tiếp theo...");
-      startInvitePolling();
-      return;
-    }
-
-    const assignmentChanged = Boolean(
-      enteredDriverId &&
-      trip.driverId.toLowerCase() !== enteredDriverId.toLowerCase()
-    );
-    if (assignmentChanged) {
-      rejectedDriverId = null;
-    }
-
-    driverIdInput.value = trip.driverId;
-    localStorage.setItem("pendingDriverInvite", JSON.stringify({
-      tripId: trip.tripId,
-      driverId: trip.driverId
-    }));
-    document.getElementById("showTripId").textContent = trip.tripId;
-    document.getElementById("showDriverId").textContent = trip.driverId;
-    invite.hidden = false;
-    btnAccept.disabled = false;
-    btnReject.disabled = false;
-    setStatus(
-      assignmentChanged
-        ? `Chuyến đã được chuyển sang tài xế ${trip.driverId}. Lời mời đã cập nhật.`
-        : "Có lời mời chuyến — chọn Nhận hoặc Từ chối",
-      assignmentChanged ? "success" : "loading"
-    );
-    startInvitePolling();
-  } catch (error) {
-    setStatus(`Lỗi kiểm tra lời mời: ${error.message}`, "error");
-  } finally {
-    isLoadingInvite = false;
-    loadInviteButton.disabled = false;
-  }
 }
 
-async function acceptTrip() {
-  const tripId = tripIdInput.value.trim();
-  const driverId = driverIdInput.value.trim();
-  isActionInProgress = true;
-  btnAccept.disabled = true;
-  btnReject.disabled = true;
-  setStatus("Đang gửi xác nhận nhận chuyến...");
-
-  try {
-    await acceptTripForDriver(tripId, driverId);
-    localStorage.removeItem("pendingDriverInvite");
-    stopInvitePolling();
-    setStatus("Đã nhận chuyến. TripService đã cập nhật trạng thái.", "success");
-  } catch (error) {
-    setStatus("Lỗi: " + error.message, "error");
-    btnAccept.disabled = false;
-    btnReject.disabled = false;
-  } finally {
-    isActionInProgress = false;
-  }
-}
-
-async function rejectTrip() {
-  const tripId = tripIdInput.value.trim();
-  const driverId = driverIdInput.value.trim();
-  isActionInProgress = true;
-  btnAccept.disabled = true;
-  btnReject.disabled = true;
-  setStatus("Đang gửi từ chối...");
-
-  try {
-    const trip = await getTrip(tripId);
-    if (String(trip.driverId).toLowerCase() !== driverId.toLowerCase() ||
-        trip.status !== "Requested") {
-      throw new Error("Chuyến này không còn được đề xuất cho tài xế này.");
+// 5. Gọi API Hoàn thành chuyến (Complete)
+async function completeTrip(tripId) {
+    try {
+        const response = await fetch(`http://localhost:5002/api/trips/${tripId}/complete`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rating: 5 })
+        });
+        if (response.ok) {
+            alert("Chuyến đi đã hoàn thành xuất sắc!");
+            // Quay lại danh sách chờ
+            document.getElementById('activeTripContainer').style.display = 'none';
+            document.getElementById('availableTripsSection').style.display = 'block';
+            loadAvailableTrips();
+        } else {
+            alert("Không thể hoàn thành chuyến đi!");
+        }
+    } catch (error) {
+        console.error('Lỗi khi hoàn thành chuyến:', error);
     }
-
-    await rejectDriver(tripId, driverId, trip.pickupLat, trip.pickupLng);
-    localStorage.removeItem("pendingDriverInvite");
-    rejectedDriverId = driverId;
-    setStatus("Đã từ chối. Đang chờ hệ thống đề xuất tài xế tiếp theo...", "success");
-    startInvitePolling();
-  } catch (error) {
-    setStatus("Lỗi: " + error.message, "error");
-    btnAccept.disabled = false;
-    btnReject.disabled = false;
-  } finally {
-    isActionInProgress = false;
-  }
 }
 
-loadInviteButton.addEventListener("click", () => loadInvite());
-btnAccept.addEventListener("click", acceptTrip);
-btnReject.addEventListener("click", rejectTrip);
-
-const savedInvite = JSON.parse(
-  localStorage.getItem("pendingDriverInvite") || "{}"
-);
-if (savedInvite.tripId) {
-  tripIdInput.value = savedInvite.tripId;
-  if (savedInvite.driverId) driverIdInput.value = savedInvite.driverId;
-  loadInvite();
-}
+// Tự động tải danh sách khi mở trang
+loadAvailableTrips();
