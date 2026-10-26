@@ -30,6 +30,19 @@ public class TripDbContext : DbContext
                 entity.Property(t => t.DriverId)
                     .HasMaxLength(50)
                     .IsRequired(false);
+                
+                entity.Property(t => t.Status)
+                    .HasMaxLength(30)
+                    .UsePropertyAccessMode(PropertyAccessMode.Property);
+
+                entity.Property(t => t.Distance).HasPrecision(18, 2);
+                entity.Property(t => t.EstimatedTime).HasPrecision(18, 2);
+                entity.Property(t => t.FinalFare).HasPrecision(18, 2);
+                
+                entity.Property(t => t.PickupLat).HasPrecision(10, 6);
+                entity.Property(t => t.PickupLng).HasPrecision(10, 6);
+                entity.Property(t => t.DropoffLat).HasPrecision(10, 6);
+                entity.Property(t => t.DropoffLng).HasPrecision(10, 6);
             });
         }
     }
