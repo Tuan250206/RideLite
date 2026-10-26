@@ -1,0 +1,483 @@
+[{
+  "_id": {
+    "$oid": "6acc7d13b320e0f4f3863efd"
+  },
+  "driverId": "driver-002",
+  "fullName": "Tran Van B",
+  "phone": "0902222333",
+  "vehicleType": "Car",
+  "licensePlate": "51A-22222",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.64,
+      10.83
+    ]
+  },
+  "rating": 4.7,
+  "lastUpdated": {
+    "$date": "2026-10-14T08:00:39.286Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6ace0d5e0f77877725caee0b"
+  },
+  "driverId": "driver-001",
+  "fullName": "Nguyen Van A",
+  "phone": "0901111222",
+  "vehicleType": "Car",
+  "licensePlate": "51A-11111",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.6302,
+      10.8233
+    ]
+  },
+  "rating": 4.9,
+  "lastUpdated": {
+    "$date": "2026-10-15T08:47:12.143Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6ace0dea0f77877725caee0c"
+  },
+  "driverId": "driver-004",
+  "fullName": "Nguyen Van D",
+  "phone": "0901111223",
+  "vehicleType": "Car",
+  "licensePlate": "51A-11113",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.6302,
+      10.8233
+    ]
+  },
+  "rating": 4.9,
+  "lastUpdated": {
+    "$date": "2026-10-14T08:00:34.184Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6acf3cdacd27e3d6ed088c3f"
+  },
+  "driverId": "b50d151d-eef0-4b46-b00a-c057cafd8b65",
+  "fullName": "Nguyen Van F",
+  "phone": "0901111222",
+  "vehicleType": "Car",
+  "licensePlate": "51A-11111",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.6309,
+      10.8233
+    ]
+  },
+  "rating": 4.9,
+  "lastUpdated": {
+    "$date": "2026-10-14T08:27:06.216Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6ad09529da3d5c3887f7d821"
+  },
+  "driverId": "243a4d01-0d16-4f67-be36-783eb95027a4",
+  "fullName": "Nguyễn Văn E",
+  "phone": "0901111221",
+  "vehicleType": "Bike",
+  "licensePlate": "51A-11111",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.6302,
+      10.8233
+    ]
+  },
+  "rating": 4.9,
+  "lastUpdated": {
+    "$date": "2026-10-15T08:56:09.637Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6ad096b192aeb41626eea2a4"
+  },
+  "driverId": "seed-q1-bike",
+  "fullName": "Nguyen Van Bike1",
+  "phone": "0901000001",
+  "vehicleType": "Bike",
+  "licensePlate": "59X1-10001",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.6302,
+      10.8233
+    ]
+  },
+  "rating": 4.8
+},
+{
+  "_id": {
+    "$oid": "6ad096c292aeb41626eea2a6"
+  },
+  "driverId": "seed-q1-car4",
+  "fullName": "Nguyen Van Car4a",
+  "phone": "0901000002",
+  "vehicleType": "Car4",
+  "licensePlate": "51A-10002",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.631,
+      10.824
+    ]
+  },
+  "rating": 4.8
+},
+{
+  "_id": {
+    "$oid": "6ad096ce92aeb41626eea2a8"
+  },
+  "driverId": "seed-q1-car7",
+  "fullName": "Nguyen Van Car7a",
+  "phone": "0901000003",
+  "vehicleType": "Car7",
+  "licensePlate": "51A-10003",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.629,
+      10.8225
+    ]
+  },
+  "rating": 4.9
+},
+{
+  "_id": {
+    "$oid": "6ad096d792aeb41626eea2aa"
+  },
+  "driverId": "seed-q3-bike",
+  "fullName": "Tran Van Bike2",
+  "phone": "0901000004",
+  "vehicleType": "Bike",
+  "licensePlate": "59X1-10004",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.682,
+      10.782
+    ]
+  },
+  "rating": 4.7,
+  "lastUpdated": {
+    "$date": "2026-10-15T09:07:19.277Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6ad096df92aeb41626eea2ac"
+  },
+  "driverId": "seed-q3-car4",
+  "fullName": "Tran Van Car4b",
+  "phone": "0901000005",
+  "vehicleType": "Car4",
+  "licensePlate": "51A-10005",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.685,
+      10.785
+    ]
+  },
+  "rating": 4.8,
+  "lastUpdated": {
+    "$date": "2026-10-15T09:07:25.323Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6ad096e692aeb41626eea2ae"
+  },
+  "driverId": "seed-q7-bike",
+  "fullName": "Le Van Bike3",
+  "phone": "0901000006",
+  "vehicleType": "Bike",
+  "licensePlate": "59X1-10006",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.7,
+      10.78
+    ]
+  },
+  "rating": 4.6,
+  "lastUpdated": {
+    "$date": "2026-10-15T09:07:31.145Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6ad096ef92aeb41626eea2b0"
+  },
+  "driverId": "seed-q7-car4",
+  "fullName": "Le Van Car4c",
+  "phone": "0901000007",
+  "vehicleType": "Car4",
+  "licensePlate": "51A-10007",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.705,
+      10.775
+    ]
+  },
+  "rating": 4.8
+},
+{
+  "_id": {
+    "$oid": "6ad096f792aeb41626eea2b2"
+  },
+  "driverId": "seed-q7-car7",
+  "fullName": "Le Van Car7b",
+  "phone": "0901000008",
+  "vehicleType": "Car7",
+  "licensePlate": "51A-10008",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.71,
+      10.772
+    ]
+  },
+  "rating": 4.9
+},
+{
+  "_id": {
+    "$oid": "6ad096ff92aeb41626eea2b4"
+  },
+  "driverId": "seed-q10-car4",
+  "fullName": "Pham Van Car4d",
+  "phone": "0901000009",
+  "vehicleType": "Car4",
+  "licensePlate": "51A-10009",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.667,
+      10.773
+    ]
+  },
+  "rating": 4.7
+},
+{
+  "_id": {
+    "$oid": "6ad0970692aeb41626eea2b6"
+  },
+  "driverId": "seed-binhthanh-car4",
+  "fullName": "Hoang Van Car4e",
+  "phone": "0901000010",
+  "vehicleType": "Car4",
+  "licensePlate": "51A-10010",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.71,
+      10.81
+    ]
+  },
+  "rating": 4.8
+},
+{
+  "_id": {
+    "$oid": "6ad0970e92aeb41626eea2b8"
+  },
+  "driverId": "seed-tanbinh-bike",
+  "fullName": "Vo Van Bike4",
+  "phone": "0901000011",
+  "vehicleType": "Bike",
+  "licensePlate": "59X1-10011",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.652,
+      10.8
+    ]
+  },
+  "rating": 4.7
+},
+{
+  "_id": {
+    "$oid": "6ad0971992aeb41626eea2ba"
+  },
+  "driverId": "seed-thuduc-car7",
+  "fullName": "Bui Van Car7c",
+  "phone": "0901000013",
+  "vehicleType": "Car7",
+  "licensePlate": "51A-10013",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.76,
+      10.85
+    ]
+  },
+  "rating": 4.9
+},
+{
+  "_id": {
+    "$oid": "6ad0972292aeb41626eea2bc"
+  },
+  "driverId": "seed-q5-car4",
+  "fullName": "Do Van Car4g",
+  "phone": "0901000014",
+  "vehicleType": "Car4",
+  "licensePlate": "51A-10014",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.668,
+      10.755
+    ]
+  },
+  "rating": 4.8
+},
+{
+  "_id": {
+    "$oid": "6ad0972992aeb41626eea2be"
+  },
+  "driverId": "seed-q4-bike",
+  "fullName": "Ngo Van Bike5",
+  "phone": "0901000015",
+  "vehicleType": "Bike",
+  "licensePlate": "59X1-10015",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.705,
+      10.76
+    ]
+  },
+  "rating": 4.7
+},
+{
+  "_id": {
+    "$oid": "6ad0974f92aeb41626eea2c0"
+  },
+  "driverId": "seed-q2-car4",
+  "fullName": "Ly Van Car4h",
+  "phone": "0901000018",
+  "vehicleType": "Car4",
+  "licensePlate": "51A-10018",
+  "isAvailable": false,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.75,
+      10.787
+    ]
+  },
+  "rating": 4.8,
+  "lastUpdated": {
+    "$date": "2026-10-15T09:14:55.328Z"
+  }
+},
+{
+  "_id": {
+    "$oid": "6ad0975592aeb41626eea2c2"
+  },
+  "driverId": "seed-q6-bike",
+  "fullName": "Mai Van Bike6",
+  "phone": "0901000019",
+  "vehicleType": "Bike",
+  "licensePlate": "59X1-10019",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.635,
+      10.748
+    ]
+  },
+  "rating": 4.6
+},
+{
+  "_id": {
+    "$oid": "6ad0975a92aeb41626eea2c4"
+  },
+  "driverId": "seed-q8-car7",
+  "fullName": "Trinh Van Car7d",
+  "phone": "0901000020",
+  "vehicleType": "Car7",
+  "licensePlate": "51A-10020",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.628,
+      10.74
+    ]
+  },
+  "rating": 4.9
+},
+{
+  "_id": {
+    "$oid": "6ad0976492aeb41626eea2c6"
+  },
+  "driverId": "seed-q9-car4",
+  "fullName": "Cao Van Car4i",
+  "phone": "0901000021",
+  "vehicleType": "Car4",
+  "licensePlate": "51A-10021",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.67,
+      10.762
+    ]
+  },
+  "rating": 4.7
+},
+{
+  "_id": {
+    "$oid": "6ad0977592aeb41626eea2c8"
+  },
+  "driverId": "seed-phunhuan-bike",
+  "fullName": "Dinh Van Bike7",
+  "phone": "0901000022",
+  "vehicleType": "Bike",
+  "licensePlate": "59X1-10022",
+  "isAvailable": true,
+  "location": {
+    "type": "Point",
+    "coordinates": [
+      106.68,
+      10.8
+    ]
+  },
+  "rating": 4.8
+}]

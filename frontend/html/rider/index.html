@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwiftRide - Đặt xe</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="../../css/rider.css">
+</head>
+<body>
+  <main class="container">
+    <nav class="page-nav" aria-label="Điều hướng">
+      <span class="page-nav-current">Người đi xe</span>
+      <a href="../home.html">Chọn khu vực</a>
+    </nav>
+
+    <p class="eyebrow">SWIFTRIDE · RIDER</p>
+    <h1>Đặt chuyến đi</h1>
+    <p class="subtitle">Lấy vị trí GPS và chọn loại xe bạn cần.</p>
+
+    <div class="form-group">
+      <label for="pickupAddress">Điểm đón</label>
+      <input id="pickupAddress" value="" placeholder="Gõ địa chỉ hoặc bấm GPS">
+      <input id="pickupLat" type="hidden" value="">
+      <input id="pickupLng" type="hidden" value="">
+      <button type="button" class="btn-gps" id="gpsButton">
+        📍 Dùng vị trí hiện tại
+      </button>
+      <p class="gps-hint">Có thể gõ địa chỉ tay hoặc lấy GPS. Cả hai đều được.</p>
+    </div>
+
+    <div class="form-group">
+      <label for="dropoffAddress">Điểm đến</label>
+      <input id="dropoffAddress" value="Quận 7, TP.HCM" placeholder="Nhập điểm đến">
+      <input id="dropoffLat" type="hidden" value="10.7800">
+      <input id="dropoffLng" type="hidden" value="106.7000">
+      <p class="gps-hint">Demo: điểm đến đang dùng tọa độ cố định. Có thể gắn bản đồ sau.</p>
+    </div>
+
+    <div class="form-group">
+      <label for="vehicleType">Loại xe</label>
+      <select id="vehicleType" required>
+        <option value="">-- Chọn loại xe --</option>
+        <option value="1">Xe máy (Bike)</option>
+        <option value="2">Ô tô 4 chỗ (Car4)</option>
+        <option value="3">Ô tô 7 chỗ (Car7)</option>
+      </select>
+    </div>
+
+    <button id="bookTripButton" class="btn-primary" type="button">Đặt xe</button>
+    <p id="status" class="status"></p>
+  </main>
+
+  <script src="../../js/shared/api.js"></script>
+  <script src="../../js/rider/booking.js"></script>
+</body>
+</html>

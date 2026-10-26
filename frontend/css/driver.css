@@ -1,0 +1,148 @@
+body {
+  align-items: flex-start;
+  padding: 16px;
+}
+
+.driver-page.container,
+.add-driver-page.container {
+  max-width: 400px;
+  margin: 12px auto;
+  padding: 20px;
+}
+
+.driver-page h1,
+.add-driver-page h1 {
+  font-size: 22px;
+}
+
+.driver-page .eyebrow {
+  color: #4656ad;
+}
+
+.driver-page .btn-primary {
+  background: #4656ad;
+}
+
+.driver-page .btn-primary:hover {
+  background: #384792;
+}
+
+.driver-page .btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.invite-box {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #c8e6d0;
+  border-radius: 12px;
+  background: #f0faf4;
+  text-align: left;
+}
+
+.invite-box p {
+  margin: 6px 0;
+  font-size: 14px;
+}
+
+.btn-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.btn-accept,
+.btn-reject {
+  flex: 1;
+  padding: 14px;
+  border: 0;
+  border-radius: 12px;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-accept {
+  background: #00b14f;
+}
+
+.btn-reject {
+  background: #e74c3c;
+}
+
+.btn-accept:disabled,
+.btn-reject:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.coords {
+  display: flex;
+  gap: 6px;
+}
+
+.coords input {
+  flex: 1;
+}
+
+.add-driver-page h1 {
+  margin-bottom: 2px;
+}
+
+.add-driver-page .subtitle {
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+
+.add-driver-page .form-group {
+  margin-bottom: 10px;
+}
+
+.add-driver-page .form-group label {
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.add-driver-page .form-group input {
+  margin-bottom: 0;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.add-driver-page .btn-primary {
+  margin-top: 8px;
+  padding: 12px;
+  font-size: 15px;
+}
+
+.add-driver-nav {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.add-driver-nav a {
+  flex: 1;
+  padding: 8px 4px;
+  border-radius: 8px;
+  background: #f0f2f5;
+  color: #333;
+  font-size: 12px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.add-driver-nav a.active {
+  background: #00b14f;
+  color: #fff;
+}
+
+.row-2 {
+  display: flex;
+  gap: 8px;
+}
+
+.row-2 .form-group {
+  flex: 1;
+}

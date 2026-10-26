@@ -1,37 +1,52 @@
 using MassTransit;
-using MatchingService.Consumers;
-using MatchingService.Services;
+using MatchingService.Application.Interfaces;
+using MatchingService.Application.Services;
+using MatchingService.Infrastructure.Messaging.Consumers;
+using MatchingService.Infrastructure.Messaging;
+using MatchingService.Infrastructure.MongoDB;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
-builder.Services.AddSingleton<MongoDbService>();
+// Đăng ký cấu hình MongoDB
+builder.Services.Configure<MongoDbSettings>(
+    builder.Configuration.GetSection("MongoDbSettings"));
+
+builder.Services.AddSingleton<IDriverRepository, MongoDriverRepository>();
+builder.Services.AddSingleton<IMatchingAttemptService, MatchingAttemptService>();
+builder.Services.AddSingleton<ITripEventPublisher, RabbitMqTripEventPublisher>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.WithOrigins(
+                "http://127.0.0.1:5500",
+                "http://localhost:5500")
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
 
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<TripCreatedConsumer>();
 
-    x.AddConsumer<TripCompletedConsumer>();
-
     x.UsingRabbitMq((context, cfg) =>
     {
-        cfg.Host("localhost", "/", h =>
+        cfg.Host(builder.Configuration["RabbitMQ:Host"] ?? "localhost", "/", h =>
         {
-            h.Username("guest");
-            h.Password("guest");
+            h.Username(builder.Configuration["RabbitMQ:Username"] ?? "guest");
+            h.Password(builder.Configuration["RabbitMQ:Password"] ?? "guest");
         });
 
-        cfg.ReceiveEndpoint("trip-created-queue", e =>
+        // Cấu hình MassTransit đọc JSON không phân biệt hoa thường (camelCase -> PascalCase)
+        cfg.ConfigureJsonSerializerOptions(options =>
         {
-            e.ConfigureConsumer<TripCreatedConsumer>(context);
+            options.PropertyNameCaseInsensitive = true;
+            return options;
         });
-    
-        // Đăng ký Endpoint nhận tin nhắn Hoàn thành chuyến
-        cfg.ReceiveEndpoint("trip-completed-queue", e =>
-        {
-            e.ConfigureConsumer<TripCompletedConsumer>(context);
-        });
+
+        cfg.ConfigureEndpoints(context);
     });
 });
 
@@ -49,6 +64,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "MatchingService v1"));
 }
 
+app.UseCors();
 app.MapControllers();
 
 app.Run();

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwiftRide - Đã tìm thấy tài xế</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="../../css/rider.css">
+</head>
+<body>
+  <main class="container rider-page rider-centered">
+    <nav class="page-nav" aria-label="Điều hướng">
+      <span class="page-nav-current">Người đi xe</span>
+      <a href="../home.html">Chọn khu vực</a>
+    </nav>
+    <p class="eyebrow">SWIFTRIDE · RIDER</p>
+    <h1 class="matched-title">Đã tìm thấy tài xế!</h1>
+    <p class="subtitle">Tài xế đang đến đón bạn</p>
+
+    <div id="driverInfo" class="matched-driver-info">
+      <p><strong>Tên tài xế:</strong> <span id="driverName">Chưa có thông tin</span></p>
+      <p><strong>Biển số:</strong> <span id="licensePlate">—</span></p>
+      <p><strong>Loại xe:</strong> <span id="vehicleType">—</span></p>
+      <p><strong>TripId:</strong> <span id="tripId">—</span></p>
+      <p id="driverInfoStatus" role="status" aria-live="polite"></p>
+    </div>
+
+    <a class="btn-primary button-link matched-home-link" href="index.html">
+      Về trang chủ
+    </a>
+  </main>
+
+  <script src="../../js/shared/api.js"></script>
+  <script src="../../js/rider/matched.js"></script>
+</body>
+</html>

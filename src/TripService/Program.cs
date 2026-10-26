@@ -1,56 +1,71 @@
 using MassTransit;
-using Microsoft.OpenApi.Models;
-using TripService.Services; // Thêm namespace này
+using Microsoft.EntityFrameworkCore;
+using TripService.Application.Interfaces;
+using TripService.Application.Services;
+using TripService.Infrastructure.Consumers;
+using TripService.Infrastructure.Outbox;
+using TripService.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
 
-// Đăng ký TripMongoDbService (Singleton hoặc Transient)
-builder.Services.AddSingleton<TripMongoDbService>();
+// 1. Cấu hình DbContext
+builder.Services.AddDbContext<TripDbContext>(options =>
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection")
+        ?? @"Server=.\SQLEXPRESS01;Database=TripDb;Trusted_Connection=True;TrustServerCertificate=True;"));
 
-// Đăng ký MassTransit
+// 2. Đăng ký Chức năng Dependency Injection (DI)
+builder.Services.AddScoped<ITripRepository, TripRepository>();
+builder.Services.AddScoped<ITripService, TripService.Application.Services.TripService>();
+
+// 3. Đăng ký Background Worker cho Transactional Outbox
+builder.Services.AddHostedService<OutboxPublisherWorker>();
+
+// 4. Cấu hình MassTransit + RabbitMQ
 builder.Services.AddMassTransit(x =>
 {
-    x.AddConsumer<TripService.Consumers.DriverMatchedConsumer>();
-    // Bổ sung Consumer mới
-    x.AddConsumer<TripService.Consumers.NoDriverAvailableConsumer>();
+    x.AddConsumer<DriverMatchedConsumer>();
+    x.AddConsumer<NoDriverAvailableConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
-        cfg.Host("localhost", "/", h =>
+        cfg.Host("127.0.0.1", "/", h =>
         {
             h.Username("guest");
             h.Password("guest");
         });
 
-        cfg.ReceiveEndpoint("driver-matched-queue", e =>
+        // Sử dụng Raw JSON Deserializer nếu cần nhận payload JSON thô
+        cfg.UseRawJsonDeserializer(RawSerializerOptions.All);
+
+        cfg.ReceiveEndpoint("trip-service-driver-matched", e =>
         {
-            e.ConfigureConsumer<TripService.Consumers.DriverMatchedConsumer>(context);
+            e.ConfigureConsumer<DriverMatchedConsumer>(context);
         });
 
-        // Đăng ký Endpoint nhận thông báo không có tài xế
-        cfg.ReceiveEndpoint("no-driver-available-queue", e =>
+        cfg.ReceiveEndpoint("trip-service-no-driver-available", e =>
         {
-            e.ConfigureConsumer<TripService.Consumers.NoDriverAvailableConsumer>(context);
+            e.ConfigureConsumer<NoDriverAvailableConsumer>(context);
         });
     });
 });
 
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
+// 5. Cấu hình CORS
+builder.Services.AddCors(options =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "TripService API", Version = "v1" });
+    options.AddDefaultPolicy(policy =>
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
 });
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "TripService v1"));
-}
-
+app.UseCors();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
