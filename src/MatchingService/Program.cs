@@ -5,10 +5,12 @@ using MatchingService.Infrastructure.Messaging.Consumers;
 using MatchingService.Infrastructure.Messaging;
 using MatchingService.Infrastructure.MongoDB;
 using Microsoft.OpenApi.Models;
+using MatchingService.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddPricingModule(builder.Configuration);
 // Đăng ký cấu hình MongoDB
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection("MongoDbSettings"));
