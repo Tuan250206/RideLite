@@ -33,7 +33,7 @@ builder.Services.AddOpenTelemetry()
         .AddOtlpExporter());
 
 builder.Services.AddControllers();
-builder.Services.AddPricingModule(builder.Configuration);
+// builder.Services.AddPricingModule(builder.Configuration);
 // Đăng ký cấu hình MongoDB
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection("MongoDbSettings"));

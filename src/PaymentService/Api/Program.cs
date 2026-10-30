@@ -2,6 +2,9 @@ using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using PaymentService.Domain.Common;
+using PaymentService.Domain.Entities;
+using PaymentService.Domain.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 

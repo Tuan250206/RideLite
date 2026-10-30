@@ -4,7 +4,11 @@ using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-using TripService.Services; // Thêm namespace này
+using TripService.Application.Interfaces;
+using TripService.Infrastructure.Outbox;
+using TripService.Infrastructure.Persistence;
+using TripService.Infrastructure.Consumers;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
