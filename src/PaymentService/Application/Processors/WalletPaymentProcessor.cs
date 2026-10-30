@@ -1,0 +1,166 @@
+using PaymentService.Application.DTOs;
+using PaymentService.Domain.Common;
+using PaymentService.Domain.Entities;
+using PaymentService.Domain.Enums;
+using PaymentService.Domain.Interfaces;
+
+namespace PaymentService.Application.Processors;
+
+public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
+{
+    private readonly IPaymentRepository _paymentRepo;
+    private readonly IPaymentAccountRepository _paymentAccountRepo;
+    private readonly ILedgerEntryRepository _ledgerRepo;
+
+    public WalletPaymentProcessor(
+        IPaymentRepository paymentRepo,
+        IPaymentAccountRepository paymentAccountRepo,
+        ILedgerEntryRepository ledgerRepo)
+    {
+        _paymentRepo = paymentRepo;
+        _paymentAccountRepo = paymentAccountRepo;
+        _ledgerRepo = ledgerRepo;
+    }
+
+    public PaymentMethod Method => PaymentMethod.WALLET;
+
+    public async Task<PaymentResponseDto> ProcessAsync(
+        PaymentRequestDto request,
+        string idempotencyKey)
+    {
+        // Tính tiền chia:
+        // - Sàn chỉ thu 20% trên cước cuốc xe (Amount)
+        // - Tài xế nhận 80% cước cuốc xe + 100% tiền Tip
+        decimal platformFee = request.Amount * SystemConstants.PlatformFeeRate;
+        decimal driverTripFare = request.Amount - platformFee;
+        decimal driverTotalReceive = driverTripFare + request.TipAmount;
+
+        // 1. Lấy thông tin tài khoản ví của Rider và Driver
+        var riderAccount = await _paymentAccountRepo.GetByOwnerIdAsync(request.RiderId);
+        if (riderAccount == null)
+            throw new KeyNotFoundException("Không tìm thấy tài khoản ví của khách hàng.");
+
+        var driverAccount = await _paymentAccountRepo.GetByOwnerIdAsync(request.DriverId);
+        if (driverAccount == null)
+            throw new KeyNotFoundException("Không tìm thấy tài khoản ví của tài xế.");
+
+        var systemAccount = await _paymentAccountRepo.GetByOwnerIdAsync(SystemConstants.SystemOwnerId);
+        if (systemAccount == null)
+            throw new KeyNotFoundException("Không tìm thấy tài khoản ví hệ thống của sàn.");
+
+        // 2. Chiếm chỗ trước: tạo bản ghi PENDING giữ IdempotencyKey.
+        //    Chỉ request nào chiếm được mới có quyền trừ tiền ví.
+        var claim = new Payments
+        {
+            PaymentId = Guid.NewGuid(),
+            TripId = request.TripId,
+            DriverId = request.DriverId,
+            FareAmount = request.Amount,
+            TipAmount = request.TipAmount,
+            Amount = request.Amount + request.TipAmount,
+            PaymentMethod = "WALLET",
+            Status = "PENDING",
+            IdempotencyKey = idempotencyKey,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        bool claimed = await _paymentRepo.TryClaimPaymentAsync(claim);
+
+        if (!claimed)
+        {
+            // Có request khác đã chiếm chỗ -> trả bản ghi hiện có, KHÔNG trừ ví
+            var existing = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey);
+
+            if (existing == null)
+            {
+                throw new InvalidOperationException(
+                    "Không chiếm được giao dịch nhưng cũng không tìm thấy bản ghi.");
+            }
+
+            return new PaymentResponseDto(
+                existing.PaymentId,
+                existing.TripId,
+                existing.Amount,
+                existing.Status,
+                "Giao dịch đã được xử lý trước đó (Idempotent)."
+            );
+        }
+
+        // 3. Kiểm tra số dư ví khách hàng (phải đủ trả cả cước + tip)
+        if (riderAccount.Balance < claim.Amount)
+        {
+            await _paymentRepo.UpdateStatusAsync(claim.PaymentId, "FAILED");
+
+            return new PaymentResponseDto(
+                claim.PaymentId,
+                claim.TripId,
+                claim.Amount,
+                "FAILED",
+                "Số dư ví khách hàng không đủ để thanh toán cuốc xe."
+            );
+        }
+
+        // 4. Cập nhật số dư 3 ví
+        await _paymentAccountRepo.UpdateBalanceAsync(
+            riderAccount.AccountId, riderAccount.Balance - claim.Amount);
+        await _paymentAccountRepo.UpdateBalanceAsync(
+            driverAccount.AccountId, driverAccount.Balance + driverTotalReceive);
+        await _paymentAccountRepo.UpdateBalanceAsync(
+            systemAccount.AccountId, systemAccount.Balance + platformFee);
+
+        // 5. Ghi sổ cái:
+        // 1. Cước xe cho tài xế (80%)
+        await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
+        {
+            EntryId = Guid.NewGuid(),
+            PaymentId = claim.PaymentId,
+            FromAccountId = riderAccount.AccountId,
+            ToAccountId = driverAccount.AccountId,
+            Amount = driverTripFare,
+            Description = $"Thanh toán cước cuốc xe {request.TripId} cho tài xế (80%)",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        // 2. Tiền Tip cho tài xế (100% - nếu có)
+        if (request.TipAmount > 0)
+        {
+            await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
+            {
+                EntryId = Guid.NewGuid(),
+                PaymentId = claim.PaymentId,
+                FromAccountId = riderAccount.AccountId,
+                ToAccountId = driverAccount.AccountId,
+                Amount = request.TipAmount,
+                Description = $"Tiền boa (Tip) cuốc xe {request.TripId} cho tài xế",
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
+        // 3. Phí nền tảng thu về sàn (20%)
+        await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
+        {
+            EntryId = Guid.NewGuid(),
+            PaymentId = claim.PaymentId,
+            FromAccountId = riderAccount.AccountId,
+            ToAccountId = systemAccount.AccountId,
+            Amount = platformFee,
+            Description = $"Phí nền tảng cuốc xe {request.TripId} (20%)",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        // 6. Xong xuôi mới đánh dấu SUCCESS
+        await _paymentRepo.UpdateStatusAsync(claim.PaymentId, "SUCCESS");
+
+        return new PaymentResponseDto(
+            claim.PaymentId,
+            claim.TripId,
+            claim.Amount,
+            "SUCCESS",
+            "Thanh toán qua ví thành công."
+        );
+    }
+
+    public Task<PaymentResponseDto> ResolvePendingAsync(Payments payment)
+        => throw new InvalidOperationException(
+            "Thanh toán bằng ví không có trạng thái PENDING để xử lý lại.");
+}
