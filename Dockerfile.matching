@@ -1,10 +1,17 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY . .
-RUN dotnet restore src/MatchingService/MatchingService.csproj
-RUN dotnet publish src/MatchingService/MatchingService.csproj -c Release --no-restore -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+# Copy file solution và project cấu trúc trước để tận dụng cache restore
+COPY ["SwiftRide.sln", "./"]
+COPY ["src/MatchingService/MatchingService.csproj", "src/MatchingService/"]
+RUN dotnet restore "src/MatchingService/MatchingService.csproj"
+
+# Sau khi restore thành công mới copy toàn bộ mã nguồn còn lại
+COPY . .
+WORKDIR "/src/src/MatchingService"
+RUN dotnet publish "MatchingService.csproj" -c Release --no-restore -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .

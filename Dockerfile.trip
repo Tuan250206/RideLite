@@ -1,10 +1,17 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY . .
-RUN dotnet restore src/TripService/TripService.csproj
-RUN dotnet publish src/TripService/TripService.csproj -c Release --no-restore -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+# Copy file cấu trúc solution và project trước để tận dụng cache restore
+COPY ["SwiftRide.sln", "./"]
+COPY ["src/TripService/TripService.csproj", "src/TripService/"]
+RUN dotnet restore "src/TripService/TripService.csproj"
+
+# Sau khi restore xong mới copy toàn bộ phần còn lại của mã nguồn
+COPY . .
+WORKDIR "/src/src/TripService"
+RUN dotnet publish "TripService.csproj" -c Release --no-restore -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .
