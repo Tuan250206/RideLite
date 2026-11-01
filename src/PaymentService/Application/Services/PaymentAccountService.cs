@@ -88,15 +88,20 @@ public class PaymentAccountService : IPaymentAccountService
         var paymentAccount = await _paymentAccountRepo.GetByIdAsync(paymentAccountId);
         if (paymentAccount == null) return null;
 
-        var newBalance = paymentAccount.Balance + amount;
-        await _paymentAccountRepo.UpdateBalanceAsync(paymentAccountId, newBalance);
+        // Cộng bằng $inc rồi đọc lại số dư thật: nếu có giao dịch khác chen vào
+        // giữa hai bước thì số trả về vẫn đúng, không bị ghi đè.
+        if (!await _paymentAccountRepo.CreditAsync(paymentAccountId, amount))
+            return null;
+
+        var updatedAccount = await _paymentAccountRepo.GetByIdAsync(paymentAccountId);
+        if (updatedAccount == null) return null;
 
         return new PaymentAccountResponseDto(
-            paymentAccount.AccountId,
-            paymentAccount.OwnerId,
-            paymentAccount.AccountType,
-            newBalance,
-            paymentAccount.Currency
+            updatedAccount.AccountId,
+            updatedAccount.OwnerId,
+            updatedAccount.AccountType,
+            updatedAccount.Balance,
+            updatedAccount.Currency
         );
     }
 }

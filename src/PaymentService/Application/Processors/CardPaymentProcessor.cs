@@ -232,9 +232,10 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
         if (systemAccount == null)
             throw new KeyNotFoundException("Không tìm thấy tài khoản ví hệ thống của sàn.");
 
-        // Cộng tiền vào ví tài xế và sàn
-        await _paymentAccountRepo.UpdateBalanceAsync(driverAccount.AccountId, driverAccount.Balance + driverTotalReceive);
-        await _paymentAccountRepo.UpdateBalanceAsync(systemAccount.AccountId, systemAccount.Balance + platformFee);
+        // Cộng tiền vào ví tài xế và sàn bằng $inc: không đọc số dư trước nên
+        // nhiều giao dịch đồng thời không ghi đè lên nhau.
+        await _paymentAccountRepo.CreditAsync(driverAccount.AccountId, driverTotalReceive);
+        await _paymentAccountRepo.CreditAsync(systemAccount.AccountId, platformFee);
 
         // Ghi sổ cái:
         // 1. Cước xe vào ví tài xế (80%)

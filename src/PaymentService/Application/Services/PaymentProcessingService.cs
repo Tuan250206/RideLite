@@ -1,4 +1,5 @@
 using PaymentService.Application.DTOs;
+using PaymentService.Application.Events;
 using PaymentService.Application.Factories;
 using PaymentService.Application.Interfaces;
 using PaymentService.Domain.Entities;
@@ -127,10 +128,12 @@ public class PaymentProcessingService : IPaymentService
                 "Không tìm thấy giao dịch thanh toán.");
         }
 
-        if (payment.Status == "REFUNDED")
+        // Idempotency: hoàn tiền là thao tác chỉ được xảy ra MỘT lần, nên gọi lại
+        // phải trả về ĐÚNG kết quả cũ thay vì báo lỗi. REFUNDING là trạng thái
+        // "đang chạy dở", cũng trả về nguyên trạng chứ không chen vào.
+        if (payment.Status is "REFUNDED" or "REFUNDING")
         {
-            throw new InvalidOperationException(
-                "Giao dịch này đã được hoàn tiền trước đó.");
+            return BuildRefundResult(payment);
         }
 
         if (payment.Status != "SUCCESS")
@@ -152,6 +155,145 @@ public class PaymentProcessingService : IPaymentService
                 "Không tìm thấy ledger của giao dịch.");
         }
 
+        // Kiểm tra tài khoản TRƯỚC khi chiếm chỗ: các bước này chỉ đọc, nên nếu
+        // dữ liệu ledger hỏng thì giao dịch vẫn còn SUCCESS và còn retry được.
+        await EnsureRefundAccountsExistAsync(payment, ledgerEntries);
+
+        // CHỐT CHỖ NGUYÊN TỬ: chỉ MỘT request đổi được SUCCESS -> REFUNDING.
+        // Đây là điểm mấu chốt của toàn bộ thao tác hoàn tiền: một khi đã sang
+        // REFUNDING thì không ai vào lại được, kể cả khi request này chết giữa
+        // vòng lặp bên dưới. Nhờ vậy không có chuyện hoàn tiền hai lần.
+        if (!await _paymentRepo.TryStartRefundAsync(paymentId))
+        {
+            var current = await _paymentRepo.GetByIdAsync(paymentId);
+
+            if (current == null)
+            {
+                throw new KeyNotFoundException(
+                    "Không tìm thấy giao dịch thanh toán.");
+            }
+
+            // Request khác đã chiếm chỗ (hoặc vừa hoàn tiền xong) -> không làm gì thêm.
+            return BuildRefundResult(current);
+        }
+
+        if (payment.PaymentMethod == "CARD")
+        {
+            var refundSuccess =
+                await _paymentGateway.RefundCardAsync(
+                    payment.PaymentId,
+                    payment.Amount);
+
+            if (!refundSuccess)
+            {
+                // Cổng thất bại và chưa có đồng nào bị dịch chuyển trong hệ thống
+                // của mình: trả giao dịch về SUCCESS để client còn đường thử lại.
+                await _paymentRepo.UpdateStatusAsync(
+                    payment.PaymentId,
+                    "SUCCESS");
+
+                throw new InvalidOperationException(
+                    "Cổng thanh toán thẻ hoàn tiền thất bại.");
+            }
+        }
+
+        foreach (var entry in ledgerEntries)
+        {
+            if (payment.PaymentMethod == "CARD")
+            {
+                var creditedAccount =
+                    await _paymentAccountRepo.GetByIdAsync(
+                        entry.ToAccountId);
+
+                if (creditedAccount == null)
+                {
+                    throw new KeyNotFoundException(
+                        $"Không tìm thấy tài khoản nhận tiền " +
+                        $"{entry.ToAccountId} trong ledger.");
+                }
+
+                // Thu hoài tiền từ ví người nhận (nguyên tử: chỉ trừ khi đủ số dư).
+                if (!await _paymentAccountRepo.TryDebitAsync(
+                        creditedAccount.AccountId, entry.Amount))
+                {
+                    throw new InvalidOperationException(
+                        $"Ví tài khoản nhận tiền {creditedAccount.AccountId} không đủ số dư để hoàn tiền.");
+                }
+            }
+            else
+            {
+                var fromAccount =
+                    await _paymentAccountRepo.GetByIdAsync(entry.FromAccountId);
+
+                var toAccount =
+                    await _paymentAccountRepo.GetByIdAsync(entry.ToAccountId);
+
+                if (fromAccount == null || toAccount == null)
+                {
+                    throw new KeyNotFoundException(
+                        $"Không tìm thấy tài khoản trong ledger. " +
+                        $"FromAccountId: {entry.FromAccountId}, " +
+                        $"ToAccountId: {entry.ToAccountId}");
+                }
+
+                await _paymentAccountRepo.CreditAsync(
+                    fromAccount.AccountId,
+                    entry.Amount);
+
+                if (!await _paymentAccountRepo.TryDebitAsync(
+                        toAccount.AccountId, entry.Amount))
+                {
+                    throw new InvalidOperationException(
+                        $"Ví tài khoản nhận tiền {toAccount.AccountId} không đủ số dư để hoàn tiền.");
+                }
+            }
+
+            await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
+            {
+                EntryId = Guid.NewGuid(),
+                PaymentId = payment.PaymentId,
+                FromAccountId = entry.ToAccountId,
+                ToAccountId = entry.FromAccountId,
+                Amount = entry.Amount,
+                Description = $"Hoàn tiền cho giao dịch {payment.PaymentId}",
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
+        // Ghi trạng thái cuối + đẩy event hoàn tiền vào outbox trong CÙNG một lệnh ghi.
+        // Nhờ vậy không thể xảy ra chuyện TripService nhận thông báo "đã hoàn tiền"
+        // cho một giao dịch mà tiền chưa thực sự được trả lại.
+        await _paymentRepo.UpdateStatusWithEventAsync(
+            payment.PaymentId,
+            "REFUNDED",
+            PaymentEventFactory.ForRefunded(payment));
+
+        return new PaymentResponseDto(
+            payment.PaymentId,
+            payment.TripId,
+            payment.Amount,
+            "REFUNDED",
+            "Hoàn tiền thành công."
+        );
+    }
+
+    // Trả kết quả hoàn tiền hiện có mà không dịch chuyển thêm đồng nào.
+    private static PaymentResponseDto BuildRefundResult(Payments payment) =>
+        new(
+            payment.PaymentId,
+            payment.TripId,
+            payment.Amount,
+            payment.Status,
+            payment.Status == "REFUNDED"
+                ? "Giao dịch đã được hoàn tiền trước đó (Idempotent)."
+                : "Giao dịch đang được hoàn tiền (Idempotent).");
+
+    // Chỉ ĐỌC: xác nhận mọi tài khoản trong ledger còn tồn tại TRƯỚC khi
+    // chuyển giao dịch sang REFUNDING, để lỗi dữ liệu không làm kẹt giao dịch.
+    private async Task EnsureRefundAccountsExistAsync(
+        Payments payment,
+        List<LedgerEntries> ledgerEntries)
+    {
         foreach (var entry in ledgerEntries)
         {
             if (payment.PaymentMethod == "CARD")
@@ -186,88 +328,6 @@ public class PaymentProcessingService : IPaymentService
                 }
             }
         }
-
-        if (payment.PaymentMethod == "CARD")
-        {
-            var refundSuccess =
-                await _paymentGateway.RefundCardAsync(
-                    payment.PaymentId,
-                    payment.Amount);
-
-            if (!refundSuccess)
-            {
-                throw new InvalidOperationException(
-                    "Cổng thanh toán thẻ hoàn tiền thất bại.");
-            }
-        }
-
-        foreach (var entry in ledgerEntries)
-        {
-            if (payment.PaymentMethod == "CARD")
-            {
-                var creditedAccount =
-                    await _paymentAccountRepo.GetByIdAsync(
-                        entry.ToAccountId);
-
-                if (creditedAccount == null)
-                {
-                    throw new KeyNotFoundException(
-                        $"Không tìm thấy tài khoản nhận tiền " +
-                        $"{entry.ToAccountId} trong ledger.");
-                }
-
-                await _paymentAccountRepo.UpdateBalanceAsync(
-                    creditedAccount.AccountId,
-                    creditedAccount.Balance - entry.Amount);
-            }
-            else
-            {
-                var fromAccount =
-                    await _paymentAccountRepo.GetByIdAsync(entry.FromAccountId);
-
-                var toAccount =
-                    await _paymentAccountRepo.GetByIdAsync(entry.ToAccountId);
-
-                if (fromAccount == null || toAccount == null)
-                {
-                    throw new KeyNotFoundException(
-                        $"Không tìm thấy tài khoản trong ledger. " +
-                        $"FromAccountId: {entry.FromAccountId}, " +
-                        $"ToAccountId: {entry.ToAccountId}");
-                }
-
-                await _paymentAccountRepo.UpdateBalanceAsync(
-                    fromAccount.AccountId,
-                    fromAccount.Balance + entry.Amount);
-
-                await _paymentAccountRepo.UpdateBalanceAsync(
-                    toAccount.AccountId,
-                    toAccount.Balance - entry.Amount);
-            }
-
-            await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
-            {
-                EntryId = Guid.NewGuid(),
-                PaymentId = payment.PaymentId,
-                FromAccountId = entry.ToAccountId,
-                ToAccountId = entry.FromAccountId,
-                Amount = entry.Amount,
-                Description = $"Hoàn tiền cho giao dịch {payment.PaymentId}",
-                CreatedAt = DateTime.UtcNow
-            });
-        }
-
-        await _paymentRepo.UpdateStatusAsync(
-            payment.PaymentId,
-            "REFUNDED");
-
-        return new PaymentResponseDto(
-            payment.PaymentId,
-            payment.TripId,
-            payment.Amount,
-            "REFUNDED",
-            "Hoàn tiền thành công."
-        );
     }
 
     // Trạng thái đã chốt, không thể xử lý lại.

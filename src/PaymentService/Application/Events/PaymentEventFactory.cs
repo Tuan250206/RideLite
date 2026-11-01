@@ -33,6 +33,18 @@ public static class PaymentEventFactory
             FailedAt = DateTime.UtcNow
         });
 
+    public static PendingPaymentEvent ForRefunded(Payments payment) => Build(
+        nameof(PaymentRefundedEvent),
+        new PaymentRefundedEvent
+        {
+            TripId = payment.TripId,
+            PaymentId = payment.PaymentId,
+            RiderId = payment.RiderId,
+            DriverId = payment.DriverId.ToString(),
+            Amount = payment.Amount,
+            RefundedAt = DateTime.UtcNow
+        });
+
     private static PendingPaymentEvent Build(string eventType, object payload) => new()
     {
         EventType = eventType,

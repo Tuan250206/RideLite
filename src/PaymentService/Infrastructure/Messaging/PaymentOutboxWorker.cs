@@ -83,6 +83,8 @@ public class PaymentOutboxWorker : BackgroundService
                 JsonSerializer.Deserialize<PaymentCompletedEvent>(evt.Payload, PaymentEventFactory.JsonOptions)!, ct),
             nameof(PaymentFailedEvent) => publisher.Publish(
                 JsonSerializer.Deserialize<PaymentFailedEvent>(evt.Payload, PaymentEventFactory.JsonOptions)!, ct),
+            nameof(PaymentRefundedEvent) => publisher.Publish(
+                JsonSerializer.Deserialize<PaymentRefundedEvent>(evt.Payload, PaymentEventFactory.JsonOptions)!, ct),
             _ => throw new InvalidOperationException($"Loại event không hỗ trợ: {evt.EventType}")
         };
 }

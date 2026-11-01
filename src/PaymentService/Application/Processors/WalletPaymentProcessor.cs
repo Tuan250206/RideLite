@@ -115,8 +115,11 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
             claim = existing;
         }
 
-        // 3. Kiểm tra số dư ví khách hàng (phải đủ trả cả cước + tip)
-        if (riderAccount.Balance < claim.Amount)
+        // 3. Trừ tiền ví khách: điều kiện "số dư >= số tiền" nằm NGAY TRONG filter
+        //    của lệnh ghi, nên kiểm tra và trừ tiền là MỘT thao tác nguyên tử trên
+        //    server. Nhờ vậy hai request song song không thể cùng tiêu một khoản tiền.
+        if (!await _paymentAccountRepo.TryDebitAsync(
+                riderAccount.AccountId, claim.Amount))
         {
             // Đổi trạng thái + ghi event vào outbox trong CÙNG một lệnh ghi.
             await _paymentRepo.UpdateStatusWithEventAsync(
@@ -133,13 +136,12 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
             );
         }
 
-        // 4. Cập nhật số dư 3 ví
-        await _paymentAccountRepo.UpdateBalanceAsync(
-            riderAccount.AccountId, riderAccount.Balance - claim.Amount);
-        await _paymentAccountRepo.UpdateBalanceAsync(
-            driverAccount.AccountId, driverAccount.Balance + driverTotalReceive);
-        await _paymentAccountRepo.UpdateBalanceAsync(
-            systemAccount.AccountId, systemAccount.Balance + platformFee);
+        // 4. Cộng tiền ví tài xế và sàn bằng $inc: không đọc số dư trước nên
+        //    không ghi đè mất tiền các giao dịch song song vừa cộng vào.
+        await _paymentAccountRepo.CreditAsync(
+            driverAccount.AccountId, driverTotalReceive);
+        await _paymentAccountRepo.CreditAsync(
+            systemAccount.AccountId, platformFee);
 
         // 5. Ghi sổ cái:
         // 1. Cước xe cho tài xế (80%)

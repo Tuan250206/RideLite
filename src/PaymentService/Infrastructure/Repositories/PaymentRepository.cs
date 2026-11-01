@@ -66,6 +66,25 @@ public class PaymentRepository : IPaymentRepository
         return result.ModifiedCount == 1;
     }
 
+    public async Task<bool> TryStartRefundAsync(Guid paymentId)
+    {
+        // Điều kiện Status = SUCCESS nằm ngay trong filter nên việc chuyển
+        // SUCCESS -> REFUNDING là nguyên tử: chỉ một request đổi được.
+        // Từ đây trạng thái không còn là SUCCESS nữa, nên dù request này chết
+        // giữa vòng lặp thì cũng không ai vào lại vòng lặp để hoàn tiền lần hai.
+        var filter = Builders<Payments>.Filter.And(
+            Builders<Payments>.Filter.Eq(p => p.PaymentId, paymentId),
+            Builders<Payments>.Filter.Eq(p => p.Status, "SUCCESS"));
+
+        var update = Builders<Payments>.Update
+            .Set(p => p.Status, "REFUNDING")
+            .Set(p => p.UpdatedAt, DateTime.UtcNow);
+
+        var result = await _collection.UpdateOneAsync(filter, update);
+
+        return result.MatchedCount == 1;
+    }
+
     public async Task UpdateGatewayResultAsync(
         Guid paymentId,
         string status,

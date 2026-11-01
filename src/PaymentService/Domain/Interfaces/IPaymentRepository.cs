@@ -20,6 +20,11 @@ public interface IPaymentRepository
     // Trả true nếu request này là request DUY NHẤT đổi được trạng thái.
     Task<bool> TryReclaimFailedAsync(Guid paymentId);
 
+    // Nguyên tử: chỉ MỘT request chuyển được SUCCESS -> REFUNDING.
+    // Dùng làm "chốt chỗ" trước khi hoàn tiền, để request thứ hai không thể
+    // bước vào vòng lặp hoàn tiền lần nữa (kể cả khi request đầu đã chết giữa đường).
+    Task<bool> TryStartRefundAsync(Guid paymentId);
+
     // Cập nhật kết quả từ cổng thanh toán (status + mã giao dịch).
     Task UpdateGatewayResultAsync(Guid paymentId, string status, string? gatewayTransactionId);
     

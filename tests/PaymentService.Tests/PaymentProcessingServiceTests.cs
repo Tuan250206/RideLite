@@ -46,6 +46,47 @@ public class PaymentProcessingServiceTests
             processorFactory);
     }
 
+    // Giả lập hành vi của repository thật trên một tập ví trong bộ nhớ:
+    // trừ tiền chỉ thành công khi số dư đủ, cộng tiền thì luôn thành công.
+    // Nhờ vậy test phản ánh đúng ngữ nghĩa $inc của MongoDB.
+    private static void SetupAtomicBalances(
+        Mock<IPaymentAccountRepository> accountRepository,
+        params PaymentAccounts[] accounts)
+    {
+        var wallets = new Dictionary<Guid, PaymentAccounts>();
+        foreach (var account in accounts)
+        {
+            wallets[account.AccountId] = account;
+        }
+
+        accountRepository
+            .Setup(repository =>
+                repository.TryDebitAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<decimal>()))
+            .ReturnsAsync((Guid accountId, decimal amount) =>
+            {
+                if (!wallets.TryGetValue(accountId, out var wallet)) return false;
+                if (wallet.Balance < amount) return false;
+
+                wallet.Balance -= amount;
+                return true;
+            });
+
+        accountRepository
+            .Setup(repository =>
+                repository.CreditAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<decimal>()))
+            .ReturnsAsync((Guid accountId, decimal amount) =>
+            {
+                if (!wallets.TryGetValue(accountId, out var wallet)) return false;
+
+                wallet.Balance += amount;
+                return true;
+            });
+    }
+
     [Fact]
     public async Task WalletPayment_WithEnoughBalance_ReturnsSuccess()
     {
@@ -120,6 +161,9 @@ public class PaymentProcessingServiceTests
                     SystemConstants.SystemOwnerId))
             .ReturnsAsync(systemAccount);
 
+        SetupAtomicBalances(
+            accountRepository, riderAccount, driverAccount, systemAccount);
+
         var service = CreateService(
             paymentRepository,
             accountRepository,
@@ -141,19 +185,19 @@ public class PaymentProcessingServiceTests
         Assert.Equal(1100m, result.Amount);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
                 riderAccount.AccountId,
-                3900m),
+                1100m),
             Times.Once);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.CreditAsync(
                 driverAccount.AccountId,
-                1900m),
+                900m),
             Times.Once);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.CreditAsync(
                 systemAccount.AccountId,
                 200m),
             Times.Once);
@@ -254,6 +298,9 @@ public class PaymentProcessingServiceTests
                     SystemConstants.SystemOwnerId))
             .ReturnsAsync(systemAccount);
 
+        SetupAtomicBalances(
+            accountRepository, riderAccount, driverAccount, systemAccount);
+
         var service = CreateService(
             paymentRepository,
             accountRepository,
@@ -274,8 +321,15 @@ public class PaymentProcessingServiceTests
         Assert.Equal("FAILED", result.Status);
         Assert.Equal(1100m, result.Amount);
 
+        // Lệnh trừ CÓ được gọi, nhưng thất bại vì số dư thiếu -> không chuyển tiền.
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Once);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -399,9 +453,9 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.CreditAsync(
                 driverAccount.AccountId,
-                1900m),
+                900m),
             Times.Once);
 
         paymentRepository.Verify(repository =>
@@ -569,7 +623,13 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -669,6 +729,12 @@ public class PaymentProcessingServiceTests
                 repository.GetByIdAsync(paymentId))
             .ReturnsAsync(payment);
 
+        // Request này là request DUY NHẤT chiếm được chỗ hoàn tiền.
+        paymentRepository
+            .Setup(repository =>
+                repository.TryStartRefundAsync(paymentId))
+            .ReturnsAsync(true);
+
         accountRepository
             .Setup(repository =>
                 repository.GetByIdAsync(It.IsAny<Guid>()))
@@ -677,14 +743,26 @@ public class PaymentProcessingServiceTests
 
         accountRepository
             .Setup(repository =>
-                repository.UpdateBalanceAsync(
+                repository.TryDebitAsync(
                     It.IsAny<Guid>(),
                     It.IsAny<decimal>()))
-            .Callback<Guid, decimal>((accountId, newBalance) =>
+            .ReturnsAsync((Guid accountId, decimal amount) =>
             {
-                accounts[accountId].Balance = newBalance;
-            })
-            .Returns(Task.CompletedTask);
+                if (accounts[accountId].Balance < amount) return false;
+                accounts[accountId].Balance -= amount;
+                return true;
+            });
+
+        accountRepository
+            .Setup(repository =>
+                repository.CreditAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<decimal>()))
+            .ReturnsAsync((Guid accountId, decimal amount) =>
+            {
+                accounts[accountId].Balance += amount;
+                return true;
+            });
 
         ledgerRepository
             .Setup(repository =>
@@ -708,9 +786,12 @@ public class PaymentProcessingServiceTests
         Assert.Equal(300m, systemAccount.Balance);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateStatusAsync(
+            repository.UpdateStatusWithEventAsync(
                 paymentId,
-                "REFUNDED"),
+                "REFUNDED",
+                It.Is<PendingPaymentEvent>(pendingEvent =>
+                    pendingEvent.EventType == "PaymentRefundedEvent"),
+                It.IsAny<string>()),
             Times.Once);
 
         ledgerRepository.Verify(repository =>
@@ -727,7 +808,7 @@ public class PaymentProcessingServiceTests
             Times.Never);
     }
     [Fact]
-    public async Task RefundPayment_WhenAlreadyRefunded_ThrowsInvalidOperationException()
+    public async Task RefundPayment_WhenAlreadyRefunded_ReturnsPreviousResultIdempotently()
     {
         var paymentRepository =
             new Mock<IPaymentRepository>();
@@ -765,21 +846,28 @@ public class PaymentProcessingServiceTests
             ledgerRepository,
             paymentGateway);
 
-        var exception =
-            await Assert.ThrowsAsync<InvalidOperationException>(
-                () => service.RefundAsync(paymentId));
+        // Gọi lại lần 2 KHÔNG ném lỗi: trả về đúng kết quả cũ (idempotent).
+        var result = await service.RefundAsync(paymentId);
 
-        Assert.Contains(
-            "đã được hoàn tiền trước đó",
-            exception.Message);
+        Assert.Equal("REFUNDED", result.Status);
+        Assert.Equal(paymentId, result.PaymentId);
+        Assert.Equal(1000m, result.Amount);
+        Assert.Contains("Idempotent", result.Message);
 
+        // Không được đụng vào tiền hay sổ cái thêm lần nào nữa.
         ledgerRepository.Verify(repository =>
             repository.GetByPaymentIdAsync(
                 It.IsAny<Guid>()),
             Times.Never);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -790,6 +878,141 @@ public class PaymentProcessingServiceTests
                 It.IsAny<string>(),
                 It.IsAny<PendingPaymentEvent>(),
                 It.IsAny<string>()),
+            Times.Never);
+    }
+    [Fact]
+    public async Task RefundPayment_WhenAnotherRequestAlreadyClaimed_DoesNotMoveMoneyTwice()
+    {
+        var paymentRepository =
+            new Mock<IPaymentRepository>();
+
+        var accountRepository =
+            new Mock<IPaymentAccountRepository>();
+
+        var ledgerRepository =
+            new Mock<ILedgerEntryRepository>();
+
+        var paymentGateway =
+            new Mock<IPaymentGateway>();
+
+        var paymentId = Guid.NewGuid();
+        var tripId = Guid.NewGuid();
+
+        var riderAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid(),
+            AccountType = "RIDER",
+            Balance = 1000m,
+            Currency = "VND"
+        };
+
+        var driverAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid(),
+            AccountType = "DRIVER",
+            Balance = 1000m,
+            Currency = "VND"
+        };
+
+        var accounts = new Dictionary<Guid, PaymentAccounts>
+        {
+            [riderAccount.AccountId] = riderAccount,
+            [driverAccount.AccountId] = driverAccount
+        };
+
+        var payment = new Payments
+        {
+            PaymentId = paymentId,
+            TripId = tripId,
+            Amount = 800m,
+            PaymentMethod = "WALLET",
+            Status = "SUCCESS",
+            IdempotencyKey = $"TRIP_PAYMENT_{tripId}",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        // Request khác đã chiếm chỗ trước -> khi đọc lại thì đã là REFUNDING.
+        var claimedPayment = new Payments
+        {
+            PaymentId = paymentId,
+            TripId = tripId,
+            Amount = 800m,
+            PaymentMethod = "WALLET",
+            Status = "REFUNDING",
+            IdempotencyKey = $"TRIP_PAYMENT_{tripId}",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        paymentRepository
+            .SetupSequence(repository => repository.GetByIdAsync(paymentId))
+            .ReturnsAsync(payment)
+            .ReturnsAsync(claimedPayment);
+
+        // Chốt chỗ thất bại: request khác đã đổi SUCCESS -> REFUNDING trước rồi.
+        paymentRepository
+            .Setup(repository =>
+                repository.TryStartRefundAsync(paymentId))
+            .ReturnsAsync(false);
+
+        accountRepository
+            .Setup(repository =>
+                repository.GetByIdAsync(It.IsAny<Guid>()))
+            .ReturnsAsync((Guid accountId) => accounts[accountId]);
+
+        ledgerRepository
+            .Setup(repository =>
+                repository.GetByPaymentIdAsync(paymentId))
+            .ReturnsAsync(new List<LedgerEntries>
+            {
+                new()
+                {
+                    EntryId = Guid.NewGuid(),
+                    PaymentId = paymentId,
+                    FromAccountId = riderAccount.AccountId,
+                    ToAccountId = driverAccount.AccountId,
+                    Amount = 800m,
+                    Description = "Thanh toán cước cho tài xế"
+                }
+            });
+
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
+
+        var result = await service.RefundAsync(paymentId);
+
+        // Trả về trạng thái thật: không lỗi, nhưng cũng không hoàn tiền lần hai.
+        Assert.Equal("REFUNDING", result.Status);
+        Assert.Contains("Idempotent", result.Message);
+
+        Assert.Equal(1000m, riderAccount.Balance);
+        Assert.Equal(1000m, driverAccount.Balance);
+
+        accountRepository.Verify(repository =>
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        ledgerRepository.Verify(repository =>
+            repository.AddLedgerEntryAsync(
+                It.IsAny<LedgerEntries>()),
+            Times.Never);
+
+        paymentGateway.Verify(gateway =>
+            gateway.RefundCardAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
             Times.Never);
     }
     [Fact]
@@ -881,6 +1104,12 @@ public class PaymentProcessingServiceTests
                 repository.GetByIdAsync(paymentId))
             .ReturnsAsync(payment);
 
+        // Request này là request DUY NHẤT chiếm được chỗ hoàn tiền.
+        paymentRepository
+            .Setup(repository =>
+                repository.TryStartRefundAsync(paymentId))
+            .ReturnsAsync(true);
+
         accountRepository
             .Setup(repository =>
                 repository.GetByIdAsync(It.IsAny<Guid>()))
@@ -889,14 +1118,26 @@ public class PaymentProcessingServiceTests
 
         accountRepository
             .Setup(repository =>
-                repository.UpdateBalanceAsync(
+                repository.TryDebitAsync(
                     It.IsAny<Guid>(),
                     It.IsAny<decimal>()))
-            .Callback<Guid, decimal>((accountId, newBalance) =>
+            .ReturnsAsync((Guid accountId, decimal amount) =>
             {
-                accounts[accountId].Balance = newBalance;
-            })
-            .Returns(Task.CompletedTask);
+                if (accounts[accountId].Balance < amount) return false;
+                accounts[accountId].Balance -= amount;
+                return true;
+            });
+
+        accountRepository
+            .Setup(repository =>
+                repository.CreditAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<decimal>()))
+            .ReturnsAsync((Guid accountId, decimal amount) =>
+            {
+                accounts[accountId].Balance += amount;
+                return true;
+            });
 
         ledgerRepository
             .Setup(repository =>
@@ -932,9 +1173,12 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateStatusAsync(
+            repository.UpdateStatusWithEventAsync(
                 paymentId,
-                "REFUNDED"),
+                "REFUNDED",
+                It.Is<PendingPaymentEvent>(pendingEvent =>
+                    pendingEvent.EventType == "PaymentRefundedEvent"),
+                It.IsAny<string>()),
             Times.Once);
 
         ledgerRepository.Verify(repository =>
@@ -1000,7 +1244,13 @@ public class PaymentProcessingServiceTests
         Assert.Contains("Idempotent", result.Message);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -1192,7 +1442,13 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -1278,13 +1534,13 @@ public class PaymentProcessingServiceTests
 
         // Phí sàn = 1000 * 20% = 200, tài xế nhận 800 + tip 100 = 900
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.CreditAsync(
                 driverAccount.AccountId,
                 900m),
             Times.Once);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.CreditAsync(
                 systemAccount.AccountId,
                 200m),
             Times.Once);
@@ -1358,7 +1614,13 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -1423,7 +1685,13 @@ public class PaymentProcessingServiceTests
             Times.Never);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -1472,7 +1740,13 @@ public class PaymentProcessingServiceTests
             () => service.RetryPaymentAsync(paymentId));
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -1552,7 +1826,13 @@ public class PaymentProcessingServiceTests
             Times.Never);
 
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Never);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
             Times.Never);
@@ -1681,6 +1961,9 @@ public class PaymentProcessingServiceTests
                     SystemConstants.SystemOwnerId))
             .ReturnsAsync(systemAccount);
 
+        SetupAtomicBalances(
+            accountRepository, riderAccount, driverAccount, systemAccount);
+
         var service = CreateService(
             paymentRepository,
             accountRepository,
@@ -1707,12 +1990,19 @@ public class PaymentProcessingServiceTests
                 It.IsAny<Payments>()),
             Times.Exactly(2));
 
-        // 2. Tiền chỉ được chuyển ĐÚNG 1 LẦN (3 ví: rider, driver, system)
+        // 2. Tiền chỉ được chuyển ĐÚNG 1 LẦN: 1 lần trừ ví khách
+        //    + 2 lần cộng ví tài xế và sàn.
         accountRepository.Verify(repository =>
-            repository.UpdateBalanceAsync(
+            repository.TryDebitAsync(
                 It.IsAny<Guid>(),
                 It.IsAny<decimal>()),
-            Times.Exactly(3));
+            Times.Once);
+
+        accountRepository.Verify(repository =>
+            repository.CreditAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<decimal>()),
+            Times.Exactly(2));
 
         // 3. Sổ cái chỉ ghi 1 lần cho cuốc xe (cước 80% + tip + phí sàn)
         ledgerRepository.Verify(repository =>
@@ -1832,10 +2122,9 @@ public class PaymentProcessingServiceTests
                 repository.GetByOwnerIdAsync(SystemConstants.SystemOwnerId))
             .ReturnsAsync(systemAccount);
 
-        accountRepository
-            .Setup(repository =>
-                repository.UpdateBalanceAsync(It.IsAny<Guid>(), It.IsAny<decimal>()))
-            .Returns(Task.CompletedTask);
+        // Trừ/cộng theo số dư thật: lần 1 thiếu tiền -> false, sau khi nạp -> true.
+        SetupAtomicBalances(
+            accountRepository, riderAccount, driverAccount, systemAccount);
 
         var service = CreateService(
             paymentRepository,
@@ -1910,6 +2199,17 @@ public class PaymentProcessingServiceTests
         Assert.Equal(payment.TripId, restoredFailed!.TripId);
         Assert.Equal(payment.RiderId, restoredFailed.RiderId);
         Assert.Equal("Ví không đủ tiền.", restoredFailed.Reason);
+
+        var refunded = PaymentEventFactory.ForRefunded(payment);
+        var restoredRefunded = JsonSerializer.Deserialize<PaymentRefundedEvent>(
+            refunded.Payload, PaymentEventFactory.JsonOptions);
+
+        Assert.NotNull(restoredRefunded);
+        Assert.Equal(payment.TripId, restoredRefunded!.TripId);
+        Assert.Equal(payment.PaymentId, restoredRefunded.PaymentId);
+        Assert.Equal(payment.RiderId, restoredRefunded.RiderId);
+        Assert.Equal(payment.DriverId.ToString(), restoredRefunded.DriverId);
+        Assert.Equal(payment.Amount, restoredRefunded.Amount);
 
         // Serialize và deserialize phải dùng CHUNG một options.
         Assert.True(PaymentEventFactory.JsonOptions.PropertyNameCaseInsensitive);
