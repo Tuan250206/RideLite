@@ -1706,4 +1706,148 @@ public class PaymentProcessingServiceTests
         Assert.Single(results, result =>
             result.Message.Contains("Idempotent"));
     }
+
+    [Fact]
+    public async Task WalletPayment_AfterFailedPayment_CanRetryOnceBalanceIsToppedUp()
+    {
+        var paymentRepository = new Mock<IPaymentRepository>();
+        var accountRepository = new Mock<IPaymentAccountRepository>();
+        var ledgerRepository = new Mock<ILedgerEntryRepository>();
+        var paymentGateway = new Mock<IPaymentGateway>();
+
+        var riderId = Guid.NewGuid();
+        var driverId = Guid.NewGuid();
+        var tripId = Guid.NewGuid();
+
+        var riderAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = riderId,
+            AccountType = "RIDER",
+            Balance = 500m, // không đủ cho cuốc 1100
+            Currency = "VND"
+        };
+
+        var driverAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = driverId,
+            AccountType = "DRIVER",
+            Balance = 0m,
+            Currency = "VND"
+        };
+
+        var systemAccount = new PaymentAccounts
+        {
+            AccountId = SystemConstants.SystemAccountId,
+            OwnerId = SystemConstants.SystemOwnerId,
+            AccountType = "SYSTEM",
+            Balance = 0m,
+            Currency = "VND"
+        };
+
+        // "Database" giả: chỉ giữ đúng 1 bản ghi cho mỗi IdempotencyKey
+        var storedPayment = (Payments?)null;
+
+        paymentRepository
+            .Setup(repository => repository.GetByIdempotencyKeyAsync(It.IsAny<string>()))
+            .ReturnsAsync(() => storedPayment);
+
+        paymentRepository
+            .Setup(repository => repository.TryClaimPaymentAsync(It.IsAny<Payments>()))
+            .ReturnsAsync((Payments payment) =>
+            {
+                if (storedPayment != null)
+                {
+                    return false;
+                }
+
+                storedPayment = payment;
+                return true;
+            });
+
+        paymentRepository
+            .Setup(repository =>
+                repository.UpdateStatusAsync(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Callback((Guid paymentId, string status) =>
+            {
+                if (storedPayment != null && storedPayment.PaymentId == paymentId)
+                {
+                    storedPayment.Status = status;
+                }
+            })
+            .Returns(Task.CompletedTask);
+
+        paymentRepository
+            .Setup(repository => repository.TryReclaimFailedAsync(It.IsAny<Guid>()))
+            .ReturnsAsync((Guid paymentId) =>
+            {
+                if (storedPayment == null ||
+                    storedPayment.PaymentId != paymentId ||
+                    storedPayment.Status != "FAILED")
+                {
+                    return false;
+                }
+
+                storedPayment.Status = "PENDING";
+                return true;
+            });
+
+        accountRepository
+            .Setup(repository => repository.GetByOwnerIdAsync(riderId))
+            .ReturnsAsync(riderAccount);
+
+        accountRepository
+            .Setup(repository => repository.GetByOwnerIdAsync(driverId))
+            .ReturnsAsync(driverAccount);
+
+        accountRepository
+            .Setup(repository =>
+                repository.GetByOwnerIdAsync(SystemConstants.SystemOwnerId))
+            .ReturnsAsync(systemAccount);
+
+        accountRepository
+            .Setup(repository =>
+                repository.UpdateBalanceAsync(It.IsAny<Guid>(), It.IsAny<decimal>()))
+            .Returns(Task.CompletedTask);
+
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
+
+        var request = new PaymentRequestDto(
+            tripId,
+            riderId,
+            driverId,
+            1000m,
+            PaymentMethod.WALLET,
+            100m);
+
+        // Lần 1: ví không đủ tiền -> FAILED
+        var firstAttempt = await service.ProcessTripPaymentAsync(request);
+
+        Assert.Equal("FAILED", firstAttempt.Status);
+
+        // Khách nạp thêm tiền vào ví
+        riderAccount.Balance = 5000m;
+
+        // Lần 2: không được trả ngay kết quả FAILED cũ, mà phải thử lại
+        var secondAttempt = await service.ProcessTripPaymentAsync(request);
+
+        Assert.Equal("SUCCESS", secondAttempt.Status);
+
+        // Thử lại trên CÙNG giao dịch, không tạo bản ghi mới
+        Assert.Equal(firstAttempt.PaymentId, secondAttempt.PaymentId);
+
+        paymentRepository.Verify(
+            repository => repository.TryReclaimFailedAsync(firstAttempt.PaymentId),
+            Times.Once);
+
+        // Chỉ chuyển tiền 1 lần: cước 80% + tip + phí sàn
+        ledgerRepository.Verify(
+            repository => repository.AddLedgerEntryAsync(It.IsAny<LedgerEntries>()),
+            Times.Exactly(3));
+    }
 }

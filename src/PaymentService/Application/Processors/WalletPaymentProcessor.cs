@@ -68,7 +68,7 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
 
         if (!claimed)
         {
-            // Có request khác đã chiếm chỗ -> trả bản ghi hiện có, KHÔNG trừ ví
+            // Đã có bản ghi cùng IdempotencyKey -> KHÔNG trừ ví thêm lần nữa.
             var existing = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey);
 
             if (existing == null)
@@ -77,13 +77,38 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
                     "Không chiếm được giao dịch nhưng cũng không tìm thấy bản ghi.");
             }
 
-            return new PaymentResponseDto(
-                existing.PaymentId,
-                existing.TripId,
-                existing.Amount,
-                existing.Status,
-                "Giao dịch đã được xử lý trước đó (Idempotent)."
-            );
+            // Đã có kết quả cuối cùng, hoặc đang xử lý dở -> trả nguyên trạng.
+            if (existing.Status != "FAILED")
+            {
+                return new PaymentResponseDto(
+                    existing.PaymentId,
+                    existing.TripId,
+                    existing.Amount,
+                    existing.Status,
+                    "Giao dịch đã được xử lý trước đó (Idempotent)."
+                );
+            }
+
+            // Lần trước thất bại (ví dụ thiếu tiền) -> cho phép thử lại trên CHÍNH
+            // bản ghi cũ để giữ nguyên PaymentId và lịch sử giao dịch.
+            // FAILED -> PENDING là thao tác nguyên tử: chỉ một request thắng.
+            if (!await _paymentRepo.TryReclaimFailedAsync(existing.PaymentId))
+            {
+                return new PaymentResponseDto(
+                    existing.PaymentId,
+                    existing.TripId,
+                    existing.Amount,
+                    "PENDING",
+                    "Giao dịch đang được xử lý lại (Idempotent)."
+                );
+            }
+
+            existing.Status = "PENDING";
+            existing.FareAmount = request.Amount;
+            existing.TipAmount = request.TipAmount;
+            existing.Amount = request.Amount + request.TipAmount;
+
+            claim = existing;
         }
 
         // 3. Kiểm tra số dư ví khách hàng (phải đủ trả cả cước + tip)

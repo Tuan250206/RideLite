@@ -51,6 +51,21 @@ public class PaymentRepository : IPaymentRepository
         }
     }
 
+    public async Task<bool> TryReclaimFailedAsync(Guid paymentId)
+    {
+        // Điều kiện Status = FAILED nằm ngay trong filter nên việc chuyển
+        // FAILED -> PENDING là nguyên tử: chỉ một request đổi được.
+        var filter = Builders<Payments>.Filter.And(
+            Builders<Payments>.Filter.Eq(p => p.PaymentId, paymentId),
+            Builders<Payments>.Filter.Eq(p => p.Status, "FAILED"));
+
+        var update = Builders<Payments>.Update.Set(p => p.Status, "PENDING");
+
+        var result = await _collection.UpdateOneAsync(filter, update);
+
+        return result.ModifiedCount == 1;
+    }
+
     public async Task UpdateGatewayResultAsync(
         Guid paymentId,
         string status,

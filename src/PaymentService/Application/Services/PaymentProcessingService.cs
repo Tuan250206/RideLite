@@ -62,9 +62,14 @@ public class PaymentProcessingService : IPaymentService
         }
 
         string idempotencyKey = $"TRIP_PAYMENT_{request.TripId}";
-        // 1. Kiểm tra Idempotency chống trừ tiền 2 lần
+
+        // 1. Kiểm tra Idempotency chống trừ tiền 2 lần.
+        //    Chỉ chặn khi giao dịch đã có kết quả CUỐI CÙNG (SUCCESS/REFUNDED).
+        //    Giao dịch FAILED phải cho phép chạy lại: ví dụ khách nạp thêm tiền rồi
+        //    thanh toán lại cho cùng chuyến. Nếu chặn cả FAILED thì chuyến đó
+        //    vĩnh viễn không bao giờ thanh toán được nữa.
         var existingPayment = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey);
-        if (existingPayment != null)
+        if (existingPayment != null && IsFinalStatus(existingPayment.Status))
         {
             return new PaymentResponseDto(
                 existingPayment.PaymentId,
@@ -264,4 +269,8 @@ public class PaymentProcessingService : IPaymentService
             "Hoàn tiền thành công."
         );
     }
+
+    // Trạng thái đã chốt, không thể xử lý lại.
+    private static bool IsFinalStatus(string status) =>
+        status is "SUCCESS" or "REFUNDED";
 }

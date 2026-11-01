@@ -16,7 +16,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> ProcessPayment([FromForm] PaymentRequestDto request)
+    public async Task<IActionResult> ProcessPayment([FromBody] PaymentRequestDto request)
     {
         try
         {
