@@ -1,4 +1,5 @@
 using PaymentService.Application.DTOs;
+using PaymentService.Application.Events;
 using PaymentService.Domain.Common;
 using PaymentService.Domain.Entities;
 using PaymentService.Domain.Enums;
@@ -61,7 +62,10 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
             PaymentMethod = "WALLET",
             Status = "PENDING",
             IdempotencyKey = idempotencyKey,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            RiderId = request.RiderId,
+            UpdatedAt = null,
+            PendingEvents = new()
         };
 
         bool claimed = await _paymentRepo.TryClaimPaymentAsync(claim);
@@ -114,7 +118,11 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
         // 3. Kiểm tra số dư ví khách hàng (phải đủ trả cả cước + tip)
         if (riderAccount.Balance < claim.Amount)
         {
-            await _paymentRepo.UpdateStatusAsync(claim.PaymentId, "FAILED");
+            // Đổi trạng thái + ghi event vào outbox trong CÙNG một lệnh ghi.
+            await _paymentRepo.UpdateStatusWithEventAsync(
+                claim.PaymentId,
+                "FAILED",
+                PaymentEventFactory.ForFailed(claim, "Số dư ví khách hàng không đủ để thanh toán cuốc xe."));
 
             return new PaymentResponseDto(
                 claim.PaymentId,
@@ -173,8 +181,11 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
             CreatedAt = DateTime.UtcNow
         });
 
-        // 6. Xong xuôi mới đánh dấu SUCCESS
-        await _paymentRepo.UpdateStatusAsync(claim.PaymentId, "SUCCESS");
+        // 6. Xong xuôi mới đánh dấu SUCCESS kèm event vào outbox (cùng một lệnh ghi)
+        await _paymentRepo.UpdateStatusWithEventAsync(
+            claim.PaymentId,
+            "SUCCESS",
+            PaymentEventFactory.ForSuccess(claim));
 
         return new PaymentResponseDto(
             claim.PaymentId,

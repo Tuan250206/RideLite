@@ -17,6 +17,7 @@ using PaymentService.Application.Factories;
 using PaymentService.Application.Processors;
 using MassTransit;
 using PaymentService.Infrastructure.Messaging.Consumers;
+using PaymentService.Infrastructure.Messaging;
 
 try
 {
@@ -144,6 +145,8 @@ builder.Services.AddMassTransit(x =>
         });
     });
 });
+
+builder.Services.AddHostedService<PaymentOutboxWorker>();
 
 var app = builder.Build();
 

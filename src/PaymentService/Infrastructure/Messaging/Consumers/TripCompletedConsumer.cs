@@ -35,7 +35,7 @@ public class TripCompletedConsumer : IConsumer<TripCompletedEvent>
         // ------------------------------------------------------------------
         // Bước 1: Kiểm tra dữ liệu.
         // Đây là lỗi NGHIỆP VỤ (dữ liệu sai), retry cũng không giải quyết được
-        // -> báo thất bại một lần rồi kết thúc, không ném exception.
+        // -> publish trực tiếp vì chưa tạo bản ghi payment nào trong DB để lưu outbox.
         // ------------------------------------------------------------------
         if (eventData.TripId == Guid.Empty)
         {
@@ -83,6 +83,7 @@ public class TripCompletedConsumer : IConsumer<TripCompletedEvent>
         catch (KeyNotFoundException ex)
         {
             // Thiếu tài khoản ví (rider/driver/system chưa được tạo) -> lỗi dữ liệu.
+            // Chưa có bản ghi payment được tạo/cập nhật trong DB -> publish trực tiếp.
             _logger.LogWarning(
                 ex, "Không tìm thấy tài khoản ví để thanh toán TripId {TripId}", eventData.TripId);
             await PublishFailedAsync(context, ex.Message);
@@ -109,15 +110,6 @@ public class TripCompletedConsumer : IConsumer<TripCompletedEvent>
             _logger.LogInformation(
                 "Thanh toán thành công TripId {TripId}, PaymentId {PaymentId}",
                 eventData.TripId, result.PaymentId);
-
-            await _publishEndpoint.Publish(new PaymentCompletedEvent
-            {
-                TripId = eventData.TripId,
-                PaymentId = result.PaymentId,
-                RiderId = eventData.RiderId,
-                DriverId = eventData.DriverId,
-                Amount = eventData.FinalFare
-            });
             return;
         }
 
@@ -131,9 +123,11 @@ public class TripCompletedConsumer : IConsumer<TripCompletedEvent>
             return;
         }
 
-        await PublishFailedAsync(
-            context,
-            result.Message ?? $"Thanh toán thất bại (trạng thái {result.Status}).");
+        // Nhánh FAILED hoặc các trạng thái khác: event thất bại đã được lưu vào PendingEvents,
+        // kết thúc consumer mà không publish thêm lần nữa.
+        _logger.LogWarning(
+            "Thanh toán thất bại TripId {TripId} (trạng thái {Status}): {Message}. Event lỗi đã vào outbox.",
+            eventData.TripId, result.Status, result.Message);
     }
 
     private Task PublishFailedAsync(

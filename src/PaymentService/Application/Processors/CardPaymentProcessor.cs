@@ -1,4 +1,5 @@
 using PaymentService.Application.DTOs;
+using PaymentService.Application.Events;
 using PaymentService.Application.Models;
 using PaymentService.Domain.Common;
 using PaymentService.Domain.Entities;
@@ -57,7 +58,10 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
             Status = "PENDING",
             GatewayTransactionId = null,
             IdempotencyKey = idempotencyKey,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            RiderId = request.RiderId,
+            UpdatedAt = null,
+            PendingEvents = new()
         };
 
         bool claimed = await _paymentRepo.TryClaimPaymentAsync(claim);
@@ -90,9 +94,11 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
         // 2a. Thất bại -> cập nhật FAILED, KHÔNG cộng tiền, KHÔNG ghi ledger
         if (gatewayResult.Status == PaymentGatewayStatus.FAILED)
         {
-            await _paymentRepo.UpdateGatewayResultAsync(
+            // Đổi trạng thái + ghi event vào outbox trong CÙNG một lệnh ghi.
+            await _paymentRepo.UpdateStatusWithEventAsync(
                 claim.PaymentId,
                 "FAILED",
+                PaymentEventFactory.ForFailed(claim, "Thanh toán qua thẻ ngân hàng thất bại."),
                 gatewayResult.GatewayTransactionId);
 
             return new PaymentResponseDto(
@@ -128,9 +134,10 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
             driverTotalReceive,
             platformFee);
 
-        await _paymentRepo.UpdateGatewayResultAsync(
+        await _paymentRepo.UpdateStatusWithEventAsync(
             claim.PaymentId,
             "SUCCESS",
+            PaymentEventFactory.ForSuccess(claim),
             gatewayResult.GatewayTransactionId);
 
         return new PaymentResponseDto(
@@ -170,7 +177,10 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
         // 2. Thất bại -> chuyển FAILED, không chia tiền, không ghi ledger
         if (gatewayResult.Status == PaymentGatewayStatus.FAILED)
         {
-            await _paymentRepo.UpdateStatusAsync(payment.PaymentId, "FAILED");
+            await _paymentRepo.UpdateStatusWithEventAsync(
+                payment.PaymentId,
+                "FAILED",
+                PaymentEventFactory.ForFailed(payment, "Giao dịch thất bại sau khi retry."));
 
             return new PaymentResponseDto(
                 payment.PaymentId,
@@ -192,7 +202,10 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
             driverTotalReceive,
             platformFee);
 
-        await _paymentRepo.UpdateStatusAsync(payment.PaymentId, "SUCCESS");
+        await _paymentRepo.UpdateStatusWithEventAsync(
+            payment.PaymentId,
+            "SUCCESS",
+            PaymentEventFactory.ForSuccess(payment));
 
         return new PaymentResponseDto(
             payment.PaymentId,

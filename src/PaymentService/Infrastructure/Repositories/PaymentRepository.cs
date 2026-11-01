@@ -77,4 +77,45 @@ public class PaymentRepository : IPaymentRepository
             .Set(p => p.GatewayTransactionId, gatewayTransactionId);
         await _collection.UpdateOneAsync(filter, update);
     }
+
+    public async Task UpdateStatusWithEventAsync(
+        Guid paymentId,
+        string status,
+        PendingPaymentEvent pendingEvent,
+        string? gatewayTransactionId = null)
+    {
+        var updates = new List<UpdateDefinition<Payments>>
+        {
+            Builders<Payments>.Update.Set(p => p.Status, status),
+            Builders<Payments>.Update.Set(p => p.UpdatedAt, DateTime.UtcNow),
+            // Ghi event cùng lệnh: hoặc cả hai cùng thành công, hoặc cả hai cùng không.
+            Builders<Payments>.Update.Push(p => p.PendingEvents, pendingEvent)
+        };
+
+        if (gatewayTransactionId != null)
+        {
+            updates.Add(Builders<Payments>.Update.Set(p => p.GatewayTransactionId, gatewayTransactionId));
+        }
+
+        await _collection.UpdateOneAsync(
+            Builders<Payments>.Filter.Eq(p => p.PaymentId, paymentId),
+            Builders<Payments>.Update.Combine(updates));
+    }
+
+    public async Task<List<Payments>> GetWithPendingEventsAsync(CancellationToken ct = default)
+    {
+        // ElemMatch rỗng = "array có ít nhất một phần tử".
+        var filter = Builders<Payments>.Filter.ElemMatch(
+            p => p.PendingEvents, Builders<PendingPaymentEvent>.Filter.Empty);
+
+        return await _collection.Find(filter).Limit(100).ToListAsync(ct);
+    }
+
+    public async Task RemovePendingEventAsync(Guid paymentId, Guid eventId, CancellationToken ct = default)
+    {
+        await _collection.UpdateOneAsync(
+            Builders<Payments>.Filter.Eq(p => p.PaymentId, paymentId),
+            Builders<Payments>.Update.PullFilter(p => p.PendingEvents, e => e.EventId == eventId),
+            cancellationToken: ct);
+    }
 }

@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Moq;
 using PaymentService.Application.DTOs;
+using PaymentService.Application.Events;
 using PaymentService.Application.Factories;
 using PaymentService.Application.Interfaces;
 using PaymentService.Application.Models;
@@ -166,9 +168,11 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateStatusAsync(
+            repository.UpdateStatusWithEventAsync(
                 It.IsAny<Guid>(),
-                "SUCCESS"),
+                "SUCCESS",
+                It.Is<PendingPaymentEvent>(pendingEvent => pendingEvent.EventType == "PaymentCompletedEvent"),
+                It.IsAny<string>()),
             Times.Once);
 
         ledgerRepository.Verify(repository =>
@@ -286,9 +290,11 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateStatusAsync(
+            repository.UpdateStatusWithEventAsync(
                 It.IsAny<Guid>(),
-                "FAILED"),
+                "FAILED",
+                It.Is<PendingPaymentEvent>(pendingEvent => pendingEvent.EventType == "PaymentFailedEvent"),
+                It.IsAny<string>()),
             Times.Once);
 
         ledgerRepository.Verify(repository =>
@@ -408,9 +414,10 @@ public class PaymentProcessingServiceTests
             Times.Once);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateGatewayResultAsync(
+            repository.UpdateStatusWithEventAsync(
                 It.IsAny<Guid>(),
                 "SUCCESS",
+                It.Is<PendingPaymentEvent>(pendingEvent => pendingEvent.EventType == "PaymentCompletedEvent"),
                 "txn_test_success"),
             Times.Once);
 
@@ -554,9 +561,10 @@ public class PaymentProcessingServiceTests
             await service.ProcessTripPaymentAsync(request);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateGatewayResultAsync(
+            repository.UpdateStatusWithEventAsync(
                 It.IsAny<Guid>(),
                 "FAILED",
+                It.Is<PendingPaymentEvent>(pendingEvent => pendingEvent.EventType == "PaymentFailedEvent"),
                 null),
             Times.Once);
 
@@ -777,8 +785,10 @@ public class PaymentProcessingServiceTests
             Times.Never);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateStatusAsync(
+            repository.UpdateStatusWithEventAsync(
                 It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<PendingPaymentEvent>(),
                 It.IsAny<string>()),
             Times.Never);
     }
@@ -1285,7 +1295,11 @@ public class PaymentProcessingServiceTests
             Times.Exactly(3));
 
         paymentRepository.Verify(repository =>
-            repository.UpdateStatusAsync(paymentId, "SUCCESS"),
+            repository.UpdateStatusWithEventAsync(
+                paymentId,
+                "SUCCESS",
+                It.Is<PendingPaymentEvent>(pendingEvent => pendingEvent.EventType == "PaymentCompletedEvent"),
+                It.IsAny<string>()),
             Times.Once);
     }
 
@@ -1336,7 +1350,11 @@ public class PaymentProcessingServiceTests
         Assert.Equal("FAILED", result.Status);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateStatusAsync(paymentId, "FAILED"),
+            repository.UpdateStatusWithEventAsync(
+                paymentId,
+                "FAILED",
+                It.Is<PendingPaymentEvent>(pendingEvent => pendingEvent.EventType == "PaymentFailedEvent"),
+                It.IsAny<string>()),
             Times.Once);
 
         accountRepository.Verify(repository =>
@@ -1397,8 +1415,10 @@ public class PaymentProcessingServiceTests
         Assert.Equal("PENDING", result.Status);
 
         paymentRepository.Verify(repository =>
-            repository.UpdateStatusAsync(
+            repository.UpdateStatusWithEventAsync(
                 It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<PendingPaymentEvent>(),
                 It.IsAny<string>()),
             Times.Never);
 
@@ -1627,10 +1647,12 @@ public class PaymentProcessingServiceTests
         // Ghi trạng thái vào "database" giả cho nhất quán
         paymentRepository
             .Setup(repository =>
-                repository.UpdateStatusAsync(
+                repository.UpdateStatusWithEventAsync(
                     It.IsAny<Guid>(),
+                    It.IsAny<string>(),
+                    It.IsAny<PendingPaymentEvent>(),
                     It.IsAny<string>()))
-            .Callback((Guid paymentId, string status) =>
+            .Callback((Guid paymentId, string status, PendingPaymentEvent pendingEvent, string gatewayTransactionId) =>
             {
                 lock (dbLock)
                 {
@@ -1768,8 +1790,12 @@ public class PaymentProcessingServiceTests
 
         paymentRepository
             .Setup(repository =>
-                repository.UpdateStatusAsync(It.IsAny<Guid>(), It.IsAny<string>()))
-            .Callback((Guid paymentId, string status) =>
+                repository.UpdateStatusWithEventAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<string>(),
+                    It.IsAny<PendingPaymentEvent>(),
+                    It.IsAny<string>()))
+            .Callback((Guid paymentId, string status, PendingPaymentEvent pendingEvent, string gatewayTransactionId) =>
             {
                 if (storedPayment != null && storedPayment.PaymentId == paymentId)
                 {
@@ -1849,5 +1875,43 @@ public class PaymentProcessingServiceTests
         ledgerRepository.Verify(
             repository => repository.AddLedgerEntryAsync(It.IsAny<LedgerEntries>()),
             Times.Exactly(3));
+    }
+
+    // Outbox chỉ đúng nếu payload ghi ra rồi đọc lại được y nguyên.
+    // Lỗi thật đã từng xảy ra: factory serialize camelCase nhưng worker đọc bằng
+    // options mặc định (case-sensitive) -> mọi field về giá trị rỗng.
+    [Fact]
+    public void PaymentEventFactory_PayloadRoundTrips_WithoutLosingFields()
+    {
+        var payment = new Payments
+        {
+            TripId = Guid.NewGuid(),
+            RiderId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid(),
+            Amount = 1100m
+        };
+
+        var completed = PaymentEventFactory.ForSuccess(payment);
+        var restored = JsonSerializer.Deserialize<PaymentCompletedEvent>(
+            completed.Payload, PaymentEventFactory.JsonOptions);
+
+        Assert.NotNull(restored);
+        Assert.Equal(payment.TripId, restored!.TripId);
+        Assert.Equal(payment.PaymentId, restored.PaymentId);
+        Assert.Equal(payment.RiderId, restored.RiderId);
+        Assert.Equal(payment.DriverId.ToString(), restored.DriverId);
+        Assert.Equal(payment.Amount, restored.Amount);
+
+        var failed = PaymentEventFactory.ForFailed(payment, "Ví không đủ tiền.");
+        var restoredFailed = JsonSerializer.Deserialize<PaymentFailedEvent>(
+            failed.Payload, PaymentEventFactory.JsonOptions);
+
+        Assert.NotNull(restoredFailed);
+        Assert.Equal(payment.TripId, restoredFailed!.TripId);
+        Assert.Equal(payment.RiderId, restoredFailed.RiderId);
+        Assert.Equal("Ví không đủ tiền.", restoredFailed.Reason);
+
+        // Serialize và deserialize phải dùng CHUNG một options.
+        Assert.True(PaymentEventFactory.JsonOptions.PropertyNameCaseInsensitive);
     }
 }

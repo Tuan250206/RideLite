@@ -13,4 +13,7 @@ public class Payments
     public string? GatewayTransactionId { get; set; } // ID giao dịch từ cổng thanh toán
     public string IdempotencyKey { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public Guid RiderId { get; set; }                 // người trả tiền (event cần, hiện đang thiếu)
+    public DateTime? UpdatedAt { get; set; }
+    public List<PendingPaymentEvent> PendingEvents { get; set; } = new();
 }
