@@ -42,7 +42,7 @@ public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
         // 2. Gán trực tiếp DriverId vào Entity (Tránh bị kẹt bởi State Pattern)
         trip.AssignDriver(eventData.DriverId);
 
-        trip.AcceptTrip(eventData.DriverId);
+        // trip.AcceptTrip(eventData.DriverId);
 
         // 3. Cập nhật CSDL
         await _tripRepository.UpdateAsync(trip);

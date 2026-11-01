@@ -9,4 +9,5 @@ public interface ITripRepository
     Task AddAsync(Trip trip);
     Task UpdateAsync(Trip trip);
     Task SaveChangesAsync();
+    Task<IEnumerable<Trip>> GetByStatusAsync(string status);
 }

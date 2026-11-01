@@ -62,4 +62,11 @@ public class TripRepository : ITripRepository
     {
         await _context.SaveChangesAsync();
     }
+    
+    public async Task<IEnumerable<Trip>> GetByStatusAsync(string status)
+    {
+        return await _context.Trips
+            .Where(t => t.Status == status)
+            .ToListAsync();
+    }
 }

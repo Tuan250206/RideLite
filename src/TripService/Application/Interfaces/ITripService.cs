@@ -6,4 +6,7 @@ public interface ITripService
 {
     Task<TripResponseDto> CreateTripAsync(CreateTripRequest request);
     Task<TripResponseDto?> GetTripByIdAsync(Guid tripId);
+    Task AcceptTripAsync(Guid tripId, string driverId);
+    Task PickupTripAsync(Guid tripId, string driverId);
+    Task CompleteTripAsync(Guid tripId, int? rating);
 }

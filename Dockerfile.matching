@@ -1,0 +1,21 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Copy file solution và project cấu trúc trước để tận dụng cache restore
+COPY ["SwiftRide.sln", "./"]
+COPY ["src/MatchingService/MatchingService.csproj", "src/MatchingService/"]
+RUN dotnet restore "src/MatchingService/MatchingService.csproj"
+
+# Sau khi restore thành công mới copy toàn bộ mã nguồn còn lại
+COPY . .
+WORKDIR "/src/src/MatchingService"
+RUN dotnet publish "MatchingService.csproj" -c Release --no-restore -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app/publish .
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 CMD curl --fail --silent http://localhost:8080/health/live || exit 1
+ENTRYPOINT ["dotnet", "MatchingService.dll"]

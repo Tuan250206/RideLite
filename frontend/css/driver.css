@@ -1,148 +1,88 @@
 body {
-  align-items: flex-start;
-  padding: 16px;
+    margin: 0;
+    padding: 20px;
+    font-family: Arial, sans-serif;
+    background-color: #f8f9fa;
 }
 
-.driver-page.container,
-.add-driver-page.container {
-  max-width: 400px;
-  margin: 12px auto;
-  padding: 20px;
+.container {
+    max-width: 800px;
+    margin: 0 auto;
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
 }
 
-.driver-page h1,
-.add-driver-page h1 {
-  font-size: 22px;
+h2 {
+    color: #2c3e50;
+    margin-top: 0;
 }
 
-.driver-page .eyebrow {
-  color: #4656ad;
+/* Thẻ cuốc xe */
+.trip-card {
+    border: 1px solid #ddd;
+    padding: 15px;
+    border-radius: 6px;
+    margin-bottom: 15px;
+    background: #fff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
 }
 
-.driver-page .btn-primary {
-  background: #4656ad;
+.trip-details p {
+    margin: 5px 0;
+    color: #555;
 }
 
-.driver-page .btn-primary:hover {
-  background: #384792;
+/* Các loại nút bấm */
+.btn {
+    border: none;
+    padding: 10px 16px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+    color: white;
+    font-size: 14px;
 }
 
-.driver-page .btn-primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.accept-btn {
+    background-color: #27ae60;
 }
 
-.invite-box {
-  margin: 16px 0;
-  padding: 16px;
-  border: 1px solid #c8e6d0;
-  border-radius: 12px;
-  background: #f0faf4;
-  text-align: left;
+.accept-btn:hover {
+    background-color: #219653;
 }
 
-.invite-box p {
-  margin: 6px 0;
-  font-size: 14px;
+.pickup-btn {
+    background-color: #2980b9;
+    margin-right: 10px;
 }
 
-.btn-row {
-  display: flex;
-  gap: 10px;
-  margin-top: 12px;
+.pickup-btn:hover {
+    background-color: #1f618d;
 }
 
-.btn-accept,
-.btn-reject {
-  flex: 1;
-  padding: 14px;
-  border: 0;
-  border-radius: 12px;
-  color: #fff;
-  font-weight: 600;
-  cursor: pointer;
+.complete-btn {
+    background-color: #e67e22;
 }
 
-.btn-accept {
-  background: #00b14f;
+.complete-btn:hover {
+    background-color: #d35400;
 }
 
-.btn-reject {
-  background: #e74c3c;
+/* Khung chuyến đi đang thực hiện */
+.active-trip-box {
+    background-color: #eaf2f8;
+    border: 2px solid #3498db;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
 }
 
-.btn-accept:disabled,
-.btn-reject:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.coords {
-  display: flex;
-  gap: 6px;
-}
-
-.coords input {
-  flex: 1;
-}
-
-.add-driver-page h1 {
-  margin-bottom: 2px;
-}
-
-.add-driver-page .subtitle {
-  margin-bottom: 14px;
-  font-size: 13px;
-}
-
-.add-driver-page .form-group {
-  margin-bottom: 10px;
-}
-
-.add-driver-page .form-group label {
-  margin-bottom: 4px;
-  font-size: 13px;
-}
-
-.add-driver-page .form-group input {
-  margin-bottom: 0;
-  padding: 8px 10px;
-  font-size: 14px;
-}
-
-.add-driver-page .btn-primary {
-  margin-top: 8px;
-  padding: 12px;
-  font-size: 15px;
-}
-
-.add-driver-nav {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-
-.add-driver-nav a {
-  flex: 1;
-  padding: 8px 4px;
-  border-radius: 8px;
-  background: #f0f2f5;
-  color: #333;
-  font-size: 12px;
-  text-align: center;
-  text-decoration: none;
-}
-
-.add-driver-nav a.active {
-  background: #00b14f;
-  color: #fff;
-}
-
-.row-2 {
-  display: flex;
-  gap: 8px;
-}
-
-.row-2 .form-group {
-  flex: 1;
+.action-buttons {
+    margin-top: 15px;
+    display: flex;
+    gap: 10px;
 }
