@@ -49,6 +49,8 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # TODO: PaymentService dùng MongoDB (payment-mongodb). Container postgres này hiện
+  # không service nào dùng tới — xoá khi cả nhóm đồng ý.
   payment-postgres:
     image: postgres:16-alpine
     container_name: swiftride-payment-postgres
@@ -111,6 +113,20 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  payment-mongodb:
+    image: mongo:7.0
+    container_name: swiftride-payment-mongodb
+    ports:
+      - "127.0.0.1:27019:27017"
+    volumes:
+      - payment_mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   payment-service:
     build:
       context: .
@@ -118,12 +134,19 @@ services:
     container_name: swiftride-payment-service
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      MongoDbSettings__ConnectionString: mongodb://payment-mongodb:27017
+      MongoDbSettings__DatabaseName: SwiftRidePayment
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Username: ${RABBITMQ_USER:-swiftride}
+      RabbitMQ__Password: ${RABBITMQ_PASSWORD:-change-this-local-password}
       OTEL_SERVICE_NAME: payment-service
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
     ports:
       - "127.0.0.1:5203:8080"
     depends_on:
-      payment-postgres:
+      payment-mongodb:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
@@ -211,6 +234,7 @@ volumes:
   rabbitmq_data:
   trip_mongodb_data:
   matching_mongodb_data:
+  payment_mongodb_data:
   payment_postgres_data:
   prometheus_data:
   grafana_data:

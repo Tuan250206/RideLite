@@ -114,16 +114,22 @@ builder.Services.AddScoped<IPaymentMethodProcessor, CardPaymentProcessor>();
 builder.Services.AddScoped<IPaymentMethodProcessor, WalletPaymentProcessor>();
 
 // ---- MassTransit + RabbitMQ ----
+// Không hardcode host/credentials: docker-compose truyền RabbitMQ__Host/__Username/__Password,
+// còn khi chạy local thì lấy từ appsettings.Development.json.
+var rabbitMqHost = builder.Configuration["RabbitMQ:Host"] ?? "localhost";
+var rabbitMqUser = builder.Configuration["RabbitMQ:Username"] ?? "guest";
+var rabbitMqPass = builder.Configuration["RabbitMQ:Password"] ?? "guest";
+
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<TripCompletedConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
-        cfg.Host("127.0.0.1", "/", h =>
+        cfg.Host(rabbitMqHost, "/", h =>
         {
-            h.Username("guest");
-            h.Password("guest");
+            h.Username(rabbitMqUser);
+            h.Password(rabbitMqPass);
         });
 
         cfg.UseRawJsonDeserializer(RawSerializerOptions.All);
