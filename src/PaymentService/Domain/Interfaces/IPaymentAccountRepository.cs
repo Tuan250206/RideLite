@@ -4,7 +4,9 @@ namespace PaymentService.Domain.Interfaces;
 
 public interface IPaymentAccountRepository
 {
-    Task<PaymentAccounts?> GetByOwnerIdAsync(Guid ownerId);
+    // Tra ví theo ID của bên ngoài (rider_id / driver_id / system_id): kiểu chuỗi
+    // vì đây là khóa ngoại sang service khác, không phải GUID của PaymentService.
+    Task<PaymentAccounts?> GetByOwnerIdAsync(string ownerId);
     Task<PaymentAccounts?> GetByIdAsync(Guid accountId);
     Task AddPaymentAccountAsync(PaymentAccounts account);
 

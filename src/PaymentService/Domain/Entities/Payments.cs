@@ -4,7 +4,7 @@ public class Payments
 {
     public Guid PaymentId { get; set; } = Guid.NewGuid();
     public Guid TripId { get; set; }
-    public Guid DriverId { get; set; }               // ID tài xế nhận tiền (cần cho retry)
+    public string DriverId { get; set; } = string.Empty; // ID tài xế nhận tiền (cần cho retry)
     public decimal FareAmount { get; set; }          // Tiền cước gốc (chưa gồm tip)
     public decimal TipAmount { get; set; }           // Tiền boa
     public decimal Amount { get; set; }

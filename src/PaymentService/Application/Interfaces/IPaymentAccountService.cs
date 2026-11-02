@@ -6,6 +6,6 @@ public interface IPaymentAccountService
 {
     Task<PaymentAccountResponseDto> CreatePaymentAccountAsync(CreatePaymentAccountRequestDto request);
     Task<PaymentAccountResponseDto?> GetPaymentAccountByIdAsync(Guid accountId);
-    Task<PaymentAccountResponseDto?> GetPaymentAccountByOwnerIdAsync(Guid ownerId);
+    Task<PaymentAccountResponseDto?> GetPaymentAccountByOwnerIdAsync(string ownerId);
     Task<PaymentAccountResponseDto?> TopUpBalanceAsync(Guid accountId, decimal amount);
 }

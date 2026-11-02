@@ -67,7 +67,7 @@ public class PaymentAccountService : IPaymentAccountService
         );
     }
 
-    public async Task<PaymentAccountResponseDto?> GetPaymentAccountByOwnerIdAsync(Guid ownerId)
+    public async Task<PaymentAccountResponseDto?> GetPaymentAccountByOwnerIdAsync(string ownerId)
     {
         var paymentAccount = await _paymentAccountRepo.GetByOwnerIdAsync(ownerId);
         if (paymentAccount == null) return null;

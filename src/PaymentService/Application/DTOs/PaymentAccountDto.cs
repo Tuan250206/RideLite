@@ -3,7 +3,7 @@ using PaymentService.Domain.Enums;
 namespace PaymentService.Application.DTOs;
 
 public record CreatePaymentAccountRequestDto(
-    Guid OwnerId,
+    string OwnerId,
     PaymentAccountType AccountType,
     decimal InitialBalance
 );
@@ -14,7 +14,7 @@ public record TopUpBalanceRequestDto(
 
 public record PaymentAccountResponseDto(
     Guid AccountId,
-    Guid OwnerId,
+    string OwnerId,
     string AccountType,
     decimal Balance,
     string Currency

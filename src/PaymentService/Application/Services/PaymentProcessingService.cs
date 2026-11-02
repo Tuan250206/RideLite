@@ -52,12 +52,18 @@ public class PaymentProcessingService : IPaymentService
             throw new ArgumentException("RiderId không hợp lệ.");
         }
 
-        if (request.DriverId == Guid.Empty)
+        if (string.IsNullOrWhiteSpace(request.DriverId))
         {
             throw new ArgumentException("DriverId không hợp lệ.");
         }
 
-        if (request.RiderId == request.DriverId)
+        // DriverId là chuỗi tự do của MatchingService còn RiderId là GUID, nên phải
+        // so sánh ở dạng chuỗi. Không phân biệt hoa/thường vì cùng một ID có thể
+        // được bên kia ghi bằng chữ thường.
+        if (string.Equals(
+                request.RiderId.ToString(),
+                request.DriverId,
+                StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException("Rider và driver không được trùng nhau.");
         }

@@ -37,7 +37,9 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
         decimal driverTotalReceive = driverTripFare + request.TipAmount;
 
         // 1. Lấy thông tin tài khoản ví của Rider và Driver
-        var riderAccount = await _paymentAccountRepo.GetByOwnerIdAsync(request.RiderId);
+        //    RiderId là GUID nên phải chuyển về chuỗi cho khớp kiểu khóa ngoại
+        //    của OwnerId; DriverId đã là chuỗi tự do từ MatchingService.
+        var riderAccount = await _paymentAccountRepo.GetByOwnerIdAsync(request.RiderId.ToString());
         if (riderAccount == null)
             throw new KeyNotFoundException("Không tìm thấy tài khoản ví của khách hàng.");
 

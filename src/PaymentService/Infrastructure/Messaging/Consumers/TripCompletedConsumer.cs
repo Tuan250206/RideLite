@@ -52,20 +52,21 @@ public class TripCompletedConsumer : IConsumer<TripCompletedEvent>
             return;
         }
 
-        // DriverId hiện do MatchingService sinh ra dưới dạng chuỗi tự do.
-        // Nếu chưa phải GUID thì không tra được ví tài xế -> lỗi nghiệp vụ, không crash.
-        if (!Guid.TryParse(eventData.DriverId, out var driverId))
+        // DriverId do MatchingService sinh ra dưới dạng chuỗi tự do
+        // (ví dụ "DRIVER_Q5_01"), nên KHÔNG được ép sang GUID: ép sẽ từ chối
+        // mọi tài xế thật và không chuyến nào thanh toán được.
+        if (string.IsNullOrWhiteSpace(eventData.DriverId))
         {
             await PublishFailedAsync(
                 context,
-                $"DriverId '{eventData.DriverId}' không phải GUID nên không tra được ví tài xế.");
+                "DriverId rỗng nên không tra được ví tài xế.");
             return;
         }
 
         var paymentRequest = new PaymentRequestDto(
             TripId: eventData.TripId,
             RiderId: eventData.RiderId,
-            DriverId: driverId,
+            DriverId: eventData.DriverId,
             Amount: eventData.FinalFare,
             Method: PaymentMethod.WALLET,
             TipAmount: 0m,

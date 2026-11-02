@@ -5,7 +5,7 @@ namespace PaymentService.Application.DTOs;
 public record PaymentRequestDto(
     Guid TripId,
     Guid RiderId,
-    Guid DriverId,
+    string DriverId,
     decimal Amount,
     PaymentMethod Method,
     decimal TipAmount = 0m,

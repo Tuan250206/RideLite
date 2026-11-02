@@ -30,8 +30,8 @@ public class PaymentAccountsController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("owner/{ownerId:guid}")]
-    public async Task<IActionResult> GetByOwner(Guid ownerId)
+    [HttpGet("owner/{ownerId}")]
+    public async Task<IActionResult> GetByOwner(string ownerId)
     {
         var result = await _paymentAccountService.GetPaymentAccountByOwnerIdAsync(ownerId);
         if (result == null) return NotFound(new { message = "Người dùng chưa có tài khoản ví." });

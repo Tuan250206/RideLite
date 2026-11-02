@@ -17,7 +17,7 @@ public static class PaymentEventFactory
             TripId = payment.TripId,
             PaymentId = payment.PaymentId,
             RiderId = payment.RiderId,
-            DriverId = payment.DriverId.ToString(),
+            DriverId = payment.DriverId,
             Amount = payment.Amount,
             PaidAt = DateTime.UtcNow
         });
@@ -40,7 +40,7 @@ public static class PaymentEventFactory
             TripId = payment.TripId,
             PaymentId = payment.PaymentId,
             RiderId = payment.RiderId,
-            DriverId = payment.DriverId.ToString(),
+            DriverId = payment.DriverId,
             Amount = payment.Amount,
             RefundedAt = DateTime.UtcNow
         });

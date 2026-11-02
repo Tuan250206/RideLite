@@ -103,13 +103,13 @@ public class PaymentProcessingServiceTests
             new Mock<IPaymentGateway>();
 
         var riderId = Guid.NewGuid();
-        var driverId = Guid.NewGuid();
+        var driverId = Guid.NewGuid().ToString();
         var tripId = Guid.NewGuid();
 
         var riderAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = riderId,
+            OwnerId = riderId.ToString(),
             AccountType = "RIDER",
             Balance = 5000m,
             Currency = "VND"
@@ -147,7 +147,7 @@ public class PaymentProcessingServiceTests
 
         accountRepository
             .Setup(repository =>
-                repository.GetByOwnerIdAsync(riderId))
+                repository.GetByOwnerIdAsync(riderId.ToString()))
             .ReturnsAsync(riderAccount);
 
         accountRepository
@@ -224,6 +224,114 @@ public class PaymentProcessingServiceTests
                 It.IsAny<LedgerEntries>()),
             Times.Exactly(3));
     }
+    // DriverId bên ngoài PaymentService KHÔNG phải GUID: MatchingService sinh ra
+    // chuỗi tự do (dữ liệu seed thực tế là "DRIVER_Q5_01", "seed-q9-car4"...).
+    // Test này khóa lại hợp đồng đó: nếu ai ép DriverId về GUID thì đây là chỗ đổ.
+    [Fact]
+    public async Task WalletPayment_WithNonGuidDriverId_ReturnsSuccess()
+    {
+        var paymentRepository =
+            new Mock<IPaymentRepository>();
+
+        var accountRepository =
+            new Mock<IPaymentAccountRepository>();
+
+        var ledgerRepository =
+            new Mock<ILedgerEntryRepository>();
+
+        var paymentGateway =
+            new Mock<IPaymentGateway>();
+
+        var riderId = Guid.NewGuid();
+        const string driverId = "DRIVER_Q5_01";
+        var tripId = Guid.NewGuid();
+
+        var riderAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = riderId.ToString(),
+            AccountType = "RIDER",
+            Balance = 5000m,
+            Currency = "VND"
+        };
+
+        var driverAccount = new PaymentAccounts
+        {
+            AccountId = Guid.NewGuid(),
+            OwnerId = driverId,
+            AccountType = "DRIVER",
+            Balance = 0m,
+            Currency = "VND"
+        };
+
+        var systemAccount = new PaymentAccounts
+        {
+            AccountId = SystemConstants.SystemAccountId,
+            OwnerId = SystemConstants.SystemOwnerId,
+            AccountType = "SYSTEM",
+            Balance = 0m,
+            Currency = "VND"
+        };
+
+        paymentRepository
+            .Setup(repository =>
+                repository.GetByIdempotencyKeyAsync(
+                    It.IsAny<string>()))
+            .ReturnsAsync((Payments?)null);
+
+        paymentRepository
+            .Setup(repository =>
+                repository.TryClaimPaymentAsync(
+                    It.IsAny<Payments>()))
+            .ReturnsAsync(true);
+
+        accountRepository
+            .Setup(repository =>
+                repository.GetByOwnerIdAsync(riderId.ToString()))
+            .ReturnsAsync(riderAccount);
+
+        accountRepository
+            .Setup(repository =>
+                repository.GetByOwnerIdAsync(driverId))
+            .ReturnsAsync(driverAccount);
+
+        accountRepository
+            .Setup(repository =>
+                repository.GetByOwnerIdAsync(
+                    SystemConstants.SystemOwnerId))
+            .ReturnsAsync(systemAccount);
+
+        SetupAtomicBalances(
+            accountRepository, riderAccount, driverAccount, systemAccount);
+
+        var service = CreateService(
+            paymentRepository,
+            accountRepository,
+            ledgerRepository,
+            paymentGateway);
+
+        var request = new PaymentRequestDto(
+            tripId,
+            riderId,
+            driverId,
+            1000m,
+            PaymentMethod.WALLET);
+
+        var result =
+            await service.ProcessTripPaymentAsync(request);
+
+        Assert.Equal("SUCCESS", result.Status);
+
+        // Ví tài xế phải được cộng đúng 80% cước (tip = 0).
+        Assert.Equal(800m, driverAccount.Balance);
+
+        // DriverId được lưu nguyên văn, không bị chuẩn hóa thành GUID.
+        paymentRepository.Verify(repository =>
+            repository.TryClaimPaymentAsync(
+                It.Is<Payments>(payment => payment.DriverId == driverId)),
+            Times.Once);
+    }
+
     [Fact]
     public async Task WalletPayment_WithInsufficientBalance_ReturnsFailed()
     {
@@ -240,13 +348,13 @@ public class PaymentProcessingServiceTests
             new Mock<IPaymentGateway>();
 
         var riderId = Guid.NewGuid();
-        var driverId = Guid.NewGuid();
+        var driverId = Guid.NewGuid().ToString();
         var tripId = Guid.NewGuid();
 
         var riderAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = riderId,
+            OwnerId = riderId.ToString(),
             AccountType = "RIDER",
             Balance = 500m,
             Currency = "VND"
@@ -284,7 +392,7 @@ public class PaymentProcessingServiceTests
 
         accountRepository
             .Setup(repository =>
-                repository.GetByOwnerIdAsync(riderId))
+                repository.GetByOwnerIdAsync(riderId.ToString()))
             .ReturnsAsync(riderAccount);
 
         accountRepository
@@ -372,7 +480,7 @@ public class PaymentProcessingServiceTests
             new Mock<IPaymentGateway>();
 
         var riderId = Guid.NewGuid();
-        var driverId = Guid.NewGuid();
+        var driverId = Guid.NewGuid().ToString();
         var tripId = Guid.NewGuid();
 
         var driverAccount = new PaymentAccounts
@@ -504,7 +612,7 @@ public class PaymentProcessingServiceTests
         var request = new PaymentRequestDto(
             Guid.NewGuid(),
             Guid.NewGuid(),
-            Guid.NewGuid(),
+            Guid.NewGuid().ToString(),
             1000m,
             PaymentMethod.CARD,
             0m,
@@ -542,7 +650,7 @@ public class PaymentProcessingServiceTests
             new Mock<IPaymentGateway>();
 
         var riderId = Guid.NewGuid();
-        var driverId = Guid.NewGuid();
+        var driverId = Guid.NewGuid().ToString();
         var tripId = Guid.NewGuid();
 
         var driverAccount = new PaymentAccounts
@@ -660,7 +768,7 @@ public class PaymentProcessingServiceTests
         var riderAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid().ToString(),
             AccountType = "RIDER",
             Balance = 1000m,
             Currency = "VND"
@@ -669,7 +777,7 @@ public class PaymentProcessingServiceTests
         var driverAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid().ToString(),
             AccountType = "DRIVER",
             Balance = 1000m,
             Currency = "VND"
@@ -678,7 +786,7 @@ public class PaymentProcessingServiceTests
         var systemAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid().ToString(),
             AccountType = "SYSTEM",
             Balance = 500m,
             Currency = "VND"
@@ -901,7 +1009,7 @@ public class PaymentProcessingServiceTests
         var riderAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid().ToString(),
             AccountType = "RIDER",
             Balance = 1000m,
             Currency = "VND"
@@ -910,7 +1018,7 @@ public class PaymentProcessingServiceTests
         var driverAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid().ToString(),
             AccountType = "DRIVER",
             Balance = 1000m,
             Currency = "VND"
@@ -1036,7 +1144,7 @@ public class PaymentProcessingServiceTests
         var driverAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid().ToString(),
             AccountType = "DRIVER",
             Balance = 1900m,
             Currency = "VND"
@@ -1045,7 +1153,7 @@ public class PaymentProcessingServiceTests
         var systemAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = Guid.NewGuid(),
+            OwnerId = Guid.NewGuid().ToString(),
             AccountType = "SYSTEM",
             Balance = 700m,
             Currency = "VND"
@@ -1230,7 +1338,7 @@ public class PaymentProcessingServiceTests
         var request = new PaymentRequestDto(
             tripId,
             Guid.NewGuid(),
-            Guid.NewGuid(),
+            Guid.NewGuid().ToString(),
             1000m,
             PaymentMethod.WALLET,
             100m);
@@ -1295,7 +1403,7 @@ public class PaymentProcessingServiceTests
         var request = new PaymentRequestDto(
             Guid.Empty,
             Guid.NewGuid(),
-            Guid.NewGuid(),
+            Guid.NewGuid().ToString(),
             1000m,
             PaymentMethod.WALLET);
 
@@ -1329,7 +1437,7 @@ public class PaymentProcessingServiceTests
         var request = new PaymentRequestDto(
             Guid.NewGuid(),
             Guid.NewGuid(),
-            Guid.NewGuid(),
+            Guid.NewGuid().ToString(),
             0m,
             PaymentMethod.WALLET);
 
@@ -1363,7 +1471,7 @@ public class PaymentProcessingServiceTests
         var request = new PaymentRequestDto(
             Guid.NewGuid(),
             Guid.NewGuid(),
-            Guid.NewGuid(),
+            Guid.NewGuid().ToString(),
             1000m,
             PaymentMethod.WALLET,
             -1m);
@@ -1422,7 +1530,7 @@ public class PaymentProcessingServiceTests
         var request = new PaymentRequestDto(
             tripId,
             Guid.NewGuid(),
-            Guid.NewGuid(),
+            Guid.NewGuid().ToString(),
             1000m,
             PaymentMethod.CARD,
             100m,
@@ -1467,7 +1575,7 @@ public class PaymentProcessingServiceTests
         var ledgerRepository = new Mock<ILedgerEntryRepository>();
         var paymentGateway = new Mock<IPaymentGateway>();
 
-        var driverId = Guid.NewGuid();
+        var driverId = Guid.NewGuid().ToString();
         var tripId = Guid.NewGuid();
         var paymentId = Guid.NewGuid();
 
@@ -1573,7 +1681,7 @@ public class PaymentProcessingServiceTests
         {
             PaymentId = paymentId,
             TripId = Guid.NewGuid(),
-            DriverId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid().ToString(),
             FareAmount = 1000m,
             TipAmount = 0m,
             Amount = 1000m,
@@ -1645,7 +1753,7 @@ public class PaymentProcessingServiceTests
         {
             PaymentId = paymentId,
             TripId = Guid.NewGuid(),
-            DriverId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid().ToString(),
             FareAmount = 1000m,
             TipAmount = 0m,
             Amount = 1000m,
@@ -1716,7 +1824,7 @@ public class PaymentProcessingServiceTests
         {
             PaymentId = paymentId,
             TripId = Guid.NewGuid(),
-            DriverId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid().ToString(),
             FareAmount = 1000m,
             Amount = 1000m,
             PaymentMethod = "CARD",
@@ -1772,7 +1880,7 @@ public class PaymentProcessingServiceTests
         {
             PaymentId = existingPaymentId,
             TripId = tripId,
-            DriverId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid().ToString(),
             FareAmount = 1000m,
             TipAmount = 100m,
             Amount = 1100m,
@@ -1807,7 +1915,7 @@ public class PaymentProcessingServiceTests
         var request = new PaymentRequestDto(
             tripId,
             Guid.NewGuid(),
-            Guid.NewGuid(),
+            Guid.NewGuid().ToString(),
             1000m,
             PaymentMethod.CARD,
             100m,
@@ -1852,13 +1960,13 @@ public class PaymentProcessingServiceTests
         var paymentGateway = new Mock<IPaymentGateway>();
 
         var riderId = Guid.NewGuid();
-        var driverId = Guid.NewGuid();
+        var driverId = Guid.NewGuid().ToString();
         var tripId = Guid.NewGuid();
 
         var riderAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = riderId,
+            OwnerId = riderId.ToString(),
             AccountType = "RIDER",
             Balance = 5000m,
             Currency = "VND"
@@ -1947,7 +2055,7 @@ public class PaymentProcessingServiceTests
 
         accountRepository
             .Setup(repository =>
-                repository.GetByOwnerIdAsync(riderId))
+                repository.GetByOwnerIdAsync(riderId.ToString()))
             .ReturnsAsync(riderAccount);
 
         accountRepository
@@ -2028,13 +2136,13 @@ public class PaymentProcessingServiceTests
         var paymentGateway = new Mock<IPaymentGateway>();
 
         var riderId = Guid.NewGuid();
-        var driverId = Guid.NewGuid();
+        var driverId = Guid.NewGuid().ToString();
         var tripId = Guid.NewGuid();
 
         var riderAccount = new PaymentAccounts
         {
             AccountId = Guid.NewGuid(),
-            OwnerId = riderId,
+            OwnerId = riderId.ToString(),
             AccountType = "RIDER",
             Balance = 500m, // không đủ cho cuốc 1100
             Currency = "VND"
@@ -2110,7 +2218,7 @@ public class PaymentProcessingServiceTests
             });
 
         accountRepository
-            .Setup(repository => repository.GetByOwnerIdAsync(riderId))
+            .Setup(repository => repository.GetByOwnerIdAsync(riderId.ToString()))
             .ReturnsAsync(riderAccount);
 
         accountRepository
@@ -2176,7 +2284,7 @@ public class PaymentProcessingServiceTests
         {
             TripId = Guid.NewGuid(),
             RiderId = Guid.NewGuid(),
-            DriverId = Guid.NewGuid(),
+            DriverId = Guid.NewGuid().ToString(),
             Amount = 1100m
         };
 

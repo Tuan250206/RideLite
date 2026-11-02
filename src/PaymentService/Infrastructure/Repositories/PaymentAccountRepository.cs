@@ -17,7 +17,7 @@ public class PaymentAccountRepository : IPaymentAccountRepository
         return await _collection.Find(a => a.AccountId == accountId).FirstOrDefaultAsync();
     }
 
-    public async Task<PaymentAccounts?> GetByOwnerIdAsync(Guid ownerId)
+    public async Task<PaymentAccounts?> GetByOwnerIdAsync(string ownerId)
     {
         return await _collection.Find(a => a.OwnerId == ownerId).FirstOrDefaultAsync();
     }
