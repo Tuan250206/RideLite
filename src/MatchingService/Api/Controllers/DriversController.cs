@@ -59,10 +59,7 @@ public class DriversController : ControllerBase
             return BadRequest(
                 "Location.coordinates phải có dạng [longitude, latitude].");
         }
-
-        // GeoJSON:
-        // coordinates[0] = longitude
-        // coordinates[1] = latitude
+        
         var longitude = request.Location.Coordinates[0];
         var latitude = request.Location.Coordinates[1];
 

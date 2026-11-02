@@ -133,4 +133,29 @@ public class Trip
         RetryCount++;
         UpdatedAt = DateTime.UtcNow;
     }
+
+    public void UpdatePricing(decimal distance, decimal estimatedTime, decimal finalFare)
+    {
+        Distance = distance;
+        EstimatedTime = estimatedTime;
+        FinalFare = finalFare;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void RateTrip(int rating)
+    {
+        if (rating < 1 || rating > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rating), "Số sao đánh giá phải từ 1 đến 5.");
+        }
+
+        // Kiểm tra chuyến đi đã ở trạng thái Completed chưa
+        if (Status != "Completed")
+        {
+            throw new InvalidOperationException("Chỉ có thể đánh giá chuyến đi đã hoàn thành.");
+        }
+
+        Rating = rating;
+        UpdatedAt = DateTime.UtcNow;
+    }
 }

@@ -168,14 +168,36 @@ public class TripsController : ControllerBase
             await _tripRepository.SaveChangesAsync();
 
             _logger.LogInformation("==> [SUCCESS] Hoàn thành chuyến đi TripId: {TripId}", id);
-            
-            // 👉 (Tùy chọn theo đồ án): Tại đây bạn có thể bắn sự kiện sang Payment Service hoặc Outbox Table
-            
+                        
             return Ok(new { message = "Chuyến đi đã hoàn thành.", status = trip.Status });
         }
         catch (InvalidOperationException ex)
         {
             return Conflict(new { message = ex.Message });
         }
+    }
+
+    // 7. Đánh giá chuyến đi (Rider đánh giá sau khi hoàn thành)
+    [HttpPost("{id}/rate")]
+    public async Task<IActionResult> RateTrip(Guid id, [FromBody] RateTripDto dto)
+    {
+        try
+        {
+            await _tripService.RateTripAsync(id, dto.Rating);
+            return Ok(new { message = "Đánh giá chuyến đi thành công!" });
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    public class RateTripDto
+    {
+        public int Rating { get; set; }
     }
 }

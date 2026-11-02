@@ -1,21 +1,58 @@
 using MassTransit;
 using MatchingService.Application.Interfaces;
 using MatchingService.Application.Services;
+using MatchingService.Domain.Services;
+using MatchingService.Domain.Strategies;
 using MatchingService.Infrastructure.Messaging.Consumers;
 using MatchingService.Infrastructure.Messaging;
 using MatchingService.Infrastructure.MongoDB;
+using MatchingService.Infrastructure.Repositories;
 using Microsoft.OpenApi.Models;
+using MongoDB.Driver;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+
 // Đăng ký cấu hình MongoDB
 builder.Services.Configure<MongoDbSettings>(
     builder.Configuration.GetSection("MongoDbSettings"));
 
+// Đăng ký IMongoDatabase (nếu chưa có trong DI)
+builder.Services.AddSingleton<IMongoDatabase>(sp =>
+{
+    var settings = builder.Configuration.GetSection("MongoDbSettings").Get<MongoDbSettings>();
+    var client = new MongoClient(settings.ConnectionString);
+    return client.GetDatabase(settings.DatabaseName);
+});
+
+// Đăng ký các Service gốc của Matching
 builder.Services.AddSingleton<IDriverRepository, MongoDriverRepository>();
 builder.Services.AddSingleton<IMatchingAttemptService, MatchingAttemptService>();
 builder.Services.AddSingleton<ITripEventPublisher, RabbitMqTripEventPublisher>();
+
+// --- ĐĂNG KÝ CÁC THÀNH PHẦN PRICING ---
+builder.Services.AddSingleton<IPricingConfigRepository>(sp => 
+    new MongoPricingConfigRepository(sp.GetRequiredService<IMongoDatabase>(), "PricingConfigs"));
+
+// Đăng ký các chiến lược tính giá (Strategy Pattern)
+builder.Services.AddSingleton<IPricingStrategy, StandardPricingStrategy>();
+builder.Services.AddSingleton<IPricingStrategy, SurgePricingStrategy>();
+builder.Services.AddSingleton<IPricingStrategy, PromoPricingStrategy>();
+
+builder.Services.AddSingleton<IPricingStrategyResolver, PricingStrategyResolver>();
+builder.Services.AddSingleton<RoundingPolicy>(_ => new RoundingPolicy(2, MidpointRounding.AwayFromZero));
+builder.Services.AddSingleton(TimeProvider.System);
+
+// Đăng ký QuotePricingService với chiến lược mặc định là "Standard"
+builder.Services.AddTransient<QuotePricingService>(sp => new QuotePricingService(
+    sp.GetRequiredService<IPricingConfigRepository>(),
+    sp.GetRequiredService<IPricingStrategyResolver>(),
+    sp.GetRequiredService<RoundingPolicy>(),
+    sp.GetRequiredService<TimeProvider>(),
+    "Standard"
+));
+// ----------------------------------------
 
 builder.Services.AddCors(options =>
 {
@@ -39,7 +76,7 @@ builder.Services.AddMassTransit(x =>
             h.Password(builder.Configuration["RabbitMQ:Password"] ?? "guest");
         });
 
-        // Cấu hình MassTransit đọc JSON không phân biệt hoa thường (camelCase -> PascalCase)
+        // Cấu hình MassTransit đọc JSON không phân biệt hoa thường
         cfg.ConfigureJsonSerializerOptions(options =>
         {
             options.PropertyNameCaseInsensitive = true;

@@ -107,4 +107,17 @@ public class TripService : ITripService
         await _tripRepository.UpdateAsync(trip);
         await _tripRepository.SaveChangesAsync();
     }
+
+    // Thêm khai báo vào ITripService và cài đặt trong TripService.cs
+    public async Task RateTripAsync(Guid tripId, int rating)
+    {
+        var trip = await _tripRepository.GetByIdAsync(tripId) 
+                ?? throw new KeyNotFoundException("Không tìm thấy chuyến đi.");
+
+        // Cập nhật số sao đánh giá vào Entity
+        trip.RateTrip(rating);
+        
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+    }
 }

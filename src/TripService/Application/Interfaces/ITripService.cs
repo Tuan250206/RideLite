@@ -9,4 +9,5 @@ public interface ITripService
     Task AcceptTripAsync(Guid tripId, string driverId);
     Task PickupTripAsync(Guid tripId, string driverId);
     Task CompleteTripAsync(Guid tripId, int? rating);
+    Task RateTripAsync(Guid tripId, int rating);
 }

@@ -1,8 +1,8 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using TripService.Application.Interfaces;
-using TripService.Application.Services;
 using TripService.Infrastructure.Consumers;
+using TripService.Infrastructure.Messaging.Consumers;
 using TripService.Infrastructure.Outbox;
 using TripService.Infrastructure.Persistence;
 
