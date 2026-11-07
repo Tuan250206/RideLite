@@ -2,6 +2,7 @@ using MassTransit;
 using MatchingService.Application.Interfaces;
 using MatchingService.Application.Services;
 using MatchingService.Domain.Models;
+using Microsoft.Extensions.Logging;
 using SwiftRide.Events;
 
 namespace MatchingService.Infrastructure.Messaging.Consumers;
@@ -92,9 +93,13 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
         {
             _logger.LogWarning("-> [WARNING] Không tìm thấy tài xế rảnh gần điểm đón!");
 
+            // Gửi event không tìm thấy tài xế nhưng VẪN KÈM THEO giá cước để lưu lịch sử chuyến đi
             await _publishEndpoint.Publish(new NoDriverAvailableEvent
             {
-                TripId = message.TripId
+                TripId = message.TripId,
+                Distance = (decimal)distanceKm,
+                EstimatedTime = (decimal)estimatedMinutes,
+                FinalFare = finalFare
             });
         }
 
