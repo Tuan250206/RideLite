@@ -1,4 +1,5 @@
 using MatchingService.Domain;
+using Matching.Domain;
 
 namespace MatchingService.Application.Interfaces;
 
@@ -7,11 +8,13 @@ public interface IDriverRepository
     Task<Driver?> FindNearestDriverAsync(
         double latitude,
         double longitude,
+        VehicleType vehicleType,
         double maxDistanceMeters = 5000);
 
     Task<Driver?> FindNearestDriverAsync(
         double latitude,
         double longitude,
+        VehicleType vehicleType,
         IEnumerable<string> excludedDriverIds,
         double maxDistanceMeters = 5000);
 

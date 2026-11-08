@@ -10,4 +10,5 @@ public interface ITripRepository
     Task UpdateAsync(Trip trip);
     Task SaveChangesAsync();
     Task<IEnumerable<Trip>> GetByStatusAsync(string status);
+    Task<IEnumerable<Trip>> GetActiveByDriverIdAsync(string driverId);
 }

@@ -55,6 +55,22 @@ h2 {
     background-color: #219653;
 }
 
+.reject-btn {
+    background-color: #c0392b;
+}
+
+.reject-btn:hover {
+    background-color: #a93226;
+}
+
+.cancel-trip-btn {
+    background-color: #7f1d1d;
+}
+
+.cancel-trip-btn:hover {
+    background-color: #641e16;
+}
+
 .pickup-btn {
     background-color: #2980b9;
     margin-right: 10px;
@@ -81,8 +97,36 @@ h2 {
     margin-bottom: 20px;
 }
 
+.trip-map {
+    width: 100%;
+    height: 400px;
+    margin-top: 16px;
+    border-radius: 6px;
+}
+
+.driver-selector {
+    display: grid;
+    grid-template-columns: auto minmax(180px, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.driver-selector input {
+    min-width: 0;
+    padding: 10px;
+}
+
+.driver-hint {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #666;
+    font-size: 13px;
+}
+
 .action-buttons {
     margin-top: 15px;
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
 }

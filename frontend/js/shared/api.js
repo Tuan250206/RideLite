@@ -22,6 +22,21 @@ async function getTrip(tripId) {
   return res.json();
 }
 
+async function cancelTrip(tripId, driverId = null) {
+  const res = await fetch(`${TRIP_API}/trips/${encodeURIComponent(tripId)}/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ driverId }) // Truyền kèm driverId nếu đã có tài xế nhận chuyến, để MatchingService biết đường trả xe về rảnh
+  });
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(err || "Hủy chuyến thất bại");
+  }
+
+  return res.json();
+}
+
 async function acceptTripForDriver(tripId, driverId) {
   const res = await fetch(
     `${TRIP_API}/trips/${encodeURIComponent(tripId)}/driver-accept`,

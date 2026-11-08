@@ -1,6 +1,8 @@
 using MatchingService.Application.DTOs;
 using MatchingService.Application.Interfaces;
 using MatchingService.Domain;
+using Matching.Domain;
+using MassTransit;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Driver.GeoJsonObjectModel;
 using SwiftRide.Events;
@@ -12,14 +14,14 @@ namespace MatchingService.Api.Controllers;
 public class DriversController : ControllerBase
 {
     private readonly IDriverRepository _driverRepository;
-    private readonly ITripEventPublisher _tripEventPublisher;
+    private readonly IPublishEndpoint _publishEndpoint;
 
     public DriversController(
         IDriverRepository driverRepository,
-        ITripEventPublisher tripEventPublisher)
+        IPublishEndpoint publishEndpoint)
     {
         _driverRepository = driverRepository;
-        _tripEventPublisher = tripEventPublisher;
+        _publishEndpoint = publishEndpoint;
     }
 
     // GET: api/Drivers/available
@@ -29,6 +31,19 @@ public class DriversController : ControllerBase
         var drivers = await _driverRepository.GetAvailableDriversAsync();
 
         return Ok(drivers);
+    }
+
+    [HttpGet("all")]
+    public async Task<IActionResult> GetAllDrivers()
+    {
+        var drivers = await _driverRepository.GetAllDriversAsync();
+        return Ok(drivers.Select(driver => new
+        {
+            driver.DriverId,
+            driver.FullName,
+            driver.VehicleType,
+            driver.IsAvailable
+        }));
     }
 
     [HttpGet("{driverId}")]
@@ -51,6 +66,18 @@ public class DriversController : ControllerBase
     public async Task<IActionResult> CreateDriver(
         [FromBody] CreateDriverRequest request)
     {
+        if (!Enum.TryParse<VehicleType>(
+                request.VehicleType,
+                ignoreCase: true,
+                out var vehicleType) ||
+            !Enum.IsDefined(typeof(VehicleType), vehicleType))
+        {
+            return BadRequest(new
+            {
+                message = "VehicleType phải là Bike, Car4 hoặc Car7."
+            });
+        }
+
         // Kiểm tra coordinates
         if (request.Location == null ||
             request.Location.Coordinates == null ||
@@ -73,7 +100,7 @@ public class DriversController : ControllerBase
             DriverId = request.DriverId,
             FullName = request.FullName,
             Phone = request.Phone,
-            VehicleType = request.VehicleType,
+            VehicleType = vehicleType.ToString(),
             LicensePlate = request.LicensePlate,
             IsAvailable = request.IsAvailable,
             Rating = request.Rating,
@@ -113,13 +140,19 @@ public class DriversController : ControllerBase
             return BadRequest(new { message = "Tọa độ điểm đón không hợp lệ." });
         }
 
-        await _tripEventPublisher.PublishDriverRejectedAsync(new DriverRejectedEvent
+        if (!Enum.IsDefined(typeof(VehicleType), request.VehicleType))
+        {
+            return BadRequest(new { message = "Loại xe không hợp lệ." });
+        }
+
+        await _publishEndpoint.Publish(new DriverRejectedEvent
         {
             TripId = request.TripId,
             DriverId = request.DriverId,
             PickupLatitude = request.PickupLatitude,
-            PickupLongitude = request.PickupLongitude
-        });
+            PickupLongitude = request.PickupLongitude,
+            VehicleType = request.VehicleType
+        }, HttpContext.RequestAborted);
 
         return Accepted(new
         {

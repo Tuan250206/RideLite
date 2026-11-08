@@ -8,7 +8,7 @@ public class CreateDriverRequest
 
     public string Phone { get; set; } = string.Empty;
 
-    public string VehicleType { get; set; } = "Car";
+    public string VehicleType { get; set; } = "Car4";
 
     public string LicensePlate { get; set; } = string.Empty;
 

@@ -1,8 +1,11 @@
 using MatchingService.Application.Interfaces;
 using MatchingService.Domain;
+using Matching.Domain;
 using Microsoft.Extensions.Options;
+using MongoDB.Bson;
 using MongoDB.Driver;
 using MongoDB.Driver.GeoJsonObjectModel;
+using System.Text.RegularExpressions;
 
 namespace MatchingService.Infrastructure.MongoDB;
 
@@ -49,11 +52,13 @@ public class MongoDriverRepository : IDriverRepository
     public async Task<Driver?> FindNearestDriverAsync(
         double latitude,
         double longitude,
+        VehicleType vehicleType,
         double maxDistanceMeters = 5000)
     {
         return await FindNearestDriverAsync(
             latitude,
             longitude,
+            vehicleType,
             Array.Empty<string>(),
             maxDistanceMeters);
     }
@@ -64,6 +69,7 @@ public class MongoDriverRepository : IDriverRepository
     public async Task<Driver?> FindNearestDriverAsync(
         double latitude,
         double longitude,
+        VehicleType vehicleType,
         IEnumerable<string> excludedDriverIds,
         double maxDistanceMeters = 5000)
     {
@@ -81,6 +87,12 @@ public class MongoDriverRepository : IDriverRepository
             Builders<Driver>.Filter.Eq(
                 d => d.IsAvailable,
                 true),
+
+            Builders<Driver>.Filter.Regex(
+                d => d.VehicleType,
+                new BsonRegularExpression(
+                    $"^{Regex.Escape(vehicleType.ToString())}$",
+                    "i")),
 
             // Chỉ lấy tài xế trong bán kính cho phép
             Builders<Driver>.Filter.NearSphere(

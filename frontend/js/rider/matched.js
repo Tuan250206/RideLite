@@ -1,150 +1,145 @@
-// 1. Khởi tạo bản đồ tập trung tại TP.HCM
-const map = L.map('map').setView([10.7769, 106.7009], 13);
+import { setupRatingModule } from "./rating.js";
 
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap contributors'
-}).addTo(map);
-
-// 2. Lấy TripId từ URL hoặc dùng ID mặc định để test
 const urlParams = new URLSearchParams(window.location.search);
-const tripId = urlParams.get('tripId') || "4e872c53-13a3-473e-942d-f7b0ea14c32f"; 
+const tripId = urlParams.get("tripId") || localStorage.getItem("currentTripId");
 
-let driverMarker = null;
+let isLoadingTrip = false;
+let renderedMap = false;
+let cachedDriverId = null;
+let cachedDriverInfo = null;
 
-// 3. Gọi API lấy thông tin chuyến đi từ Backend TripService (Cổng 5002)
-const apiUrl = `http://localhost:5002/api/trips/${tripId}`;
-
-fetch(apiUrl)
-    .then(response => {
-        if (!response.ok) {
-            throw new Error('Không thể lấy thông tin chuyến đi từ server.');
-        }
-        return response.json();
-    })
-    .then(tripData => {
-        document.getElementById('tripInfo').innerHTML = `
-            <b>Mã chuyến đi:</b> ${tripData.tripId} <br>
-            <b>Mã tài xế:</b> ${tripData.driverId || 'Đang cập nhật...'} <br>
-            <b>Điểm đón:</b> ${tripData.pickupAddress} <br>
-            <b>Điểm trả:</b> ${tripData.dropoffAddress} <br>
-            <b>Trạng thái:</b> <span style="color: green; font-weight: bold;">${tripData.status}</span>
-        `;
-
-        const pickupLat = tripData.pickupLat || 10.785000;
-        const pickupLng = tripData.pickupLng || 106.685000;
-        const dropoffLat = tripData.dropoffLat || 10.772118;
-        const dropoffLng = tripData.dropoffLng || 106.698263;
-
-        // Đặt Marker Điểm đón & Điểm trả
-        L.marker([pickupLat, pickupLng]).addTo(map)
-            .bindPopup('<b>Điểm đón (Pickup)</b>');
-
-        L.marker([dropoffLat, dropoffLng]).addTo(map)
-            .bindPopup('<b>Điểm đến (Dropoff)</b>');
-
-        // Khởi tạo vị trí ban đầu của tài xế (lệch một chút so với điểm đón)
-        const initialDriverLat = pickupLat + 0.003; 
-        const initialDriverLng = pickupLng - 0.003;
-
-        // 👉 Tạo icon hình chiếc xe cho tài xế
-        const carIcon = L.divIcon({
-            className: 'custom-car-icon',
-            html: '<div style="font-size: 22px; background: white; border-radius: 50%; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 6px rgba(0,0,0,0.3);">🚗</div>',
-            iconSize: [36, 36],
-            iconAnchor: [18, 18]
-        });
-
-        // 👉 Gắn icon xe vào marker
-        driverMarker = L.marker([initialDriverLat, initialDriverLng], { icon: carIcon })
-            .addTo(map)
-            .bindPopup('<b>Tài xế của bạn đang đến</b>')
-            .openPopup();
-
-        // 4. Gọi OSRM API vẽ đường đi
-        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${pickupLng},${pickupLat};${dropoffLng},${dropoffLat}?overview=full&geometries=geojson`;
-
-        return fetch(osrmUrl)
-            .then(res => res.json())
-            .then(osrmData => {
-                if (osrmData.routes && osrmData.routes.length > 0) {
-                    const route = osrmData.routes[0];
-                    const coordinates = route.geometry.coordinates.map(coord => [coord[1], coord[0]]);
-
-                    L.polyline(coordinates, {
-                        color: '#3498db',
-                        weight: 6,
-                        opacity: 0.8
-                    }).addTo(map);
-                }
-
-                // 📌 Đưa cả điểm đón, điểm trả và tài xế vào chung một khung nhìn bản đồ
-                const bounds = L.latLngBounds([
-                    [pickupLat, pickupLng],
-                    [dropoffLat, dropoffLng],
-                    [initialDriverLat, initialDriverLng]
-                ]);
-                map.fitBounds(bounds, { padding: [50, 50] });
-
-                // Sau 2 giây, cho tài xế bắt đầu di chuyển về điểm đón
-                setTimeout(() => {
-                    simulateDriverMovement(pickupLat, pickupLng);
-                }, 2000);
-            });
-    })
-    .catch(error => {
-        console.error('Lỗi:', error);
-        document.getElementById('tripInfo').innerHTML = `<span style="color: red;">Lỗi tải dữ liệu chuyến đi! Hãy kiểm tra lại Backend.</span>`;
-    });
-
-// Hàm giả lập tài xế di chuyển từng bước trên bản đồ
-function simulateDriverMovement(targetLat, targetLng) {
-    if (!driverMarker) return;
-
-    let currentLat = driverMarker.getLatLng().lat;
-    let currentLng = driverMarker.getLatLng().lng;
-
-    const step = 0.0004; 
-    
-    const interval = setInterval(() => {
-        if (Math.abs(currentLat - targetLat) < 0.0001 && Math.abs(currentLng - targetLng) < 0.0001) {
-            clearInterval(interval);
-            driverMarker.bindPopup('<b>🚗 Tài xế đã đến điểm đón!</b>').openPopup();
-            return;
-        }
-
-        if (currentLat < targetLat) currentLat += step;
-        if (currentLat > targetLat) currentLat -= step;
-        if (currentLng < targetLng) currentLng += step;
-        if (currentLng > targetLng) currentLng -= step;
-
-        driverMarker.setLatLng([currentLat, currentLng]);
-    }, 1000);
+function addTripInfo(label, value) {
+    const row = document.createElement("div");
+    const labelElement = document.createElement("strong");
+    labelElement.textContent = `${label}: `;
+    row.append(labelElement, document.createTextNode(value || "Đang cập nhật..."));
+    document.getElementById("tripInfo").append(row);
 }
 
-// 👉 THÊM LOGIC XỬ LÝ NÚT HỦY CHUYẾN
-document.getElementById('cancelTripBtn').addEventListener('click', () => {
-    if (confirm("Bạn có chắc chắn muốn hủy chuyến đi này không?")) {
-        // Gọi API hủy chuyến xuống Backend TripService (Port 5002)
-        // (Tùy theo endpoint Backend của bạn, thường là PUT hoặc POST /api/trips/{tripId}/cancel)
-        fetch(`http://localhost:5002/api/trips/${tripId}/cancel`, {
-            method: 'POST', // Hoặc PUT tùy thiết kế API của bạn
-            headers: {
-                'Content-Type': 'application/json'
+async function getDriverInfo(driverId) {
+    if (!driverId) return null;
+    if (driverId === cachedDriverId && cachedDriverInfo) return cachedDriverInfo;
+
+    const response = await fetch(
+        `http://localhost:5117/api/Drivers/${encodeURIComponent(driverId)}`
+    );
+    if (!response.ok) {
+        throw new Error(`Không tải được thông tin tài xế (HTTP ${response.status}).`);
+    }
+
+    cachedDriverId = driverId;
+    cachedDriverInfo = await response.json();
+    return cachedDriverInfo;
+}
+
+async function loadMatchedTrip() {
+    if (isLoadingTrip) return;
+    isLoadingTrip = true;
+
+    try {
+        if (!tripId) {
+            throw new Error("Không tìm thấy mã chuyến. Hãy đặt chuyến từ giao diện khách hàng.");
+        }
+
+        const response = await fetch(
+            `http://localhost:5002/api/trips/${encodeURIComponent(tripId)}`
+        );
+        if (!response.ok) {
+            throw new Error(`Không tải được chuyến đi (HTTP ${response.status}).`);
+        }
+
+        const trip = await response.json();
+        const tripInfo = document.getElementById("tripInfo");
+        const heading = document.querySelector(".container h2");
+        const cancelButton = document.getElementById("cancelTripBtn");
+        tripInfo.replaceChildren();
+
+        if (trip.status === "Cancelled" || trip.status === "Failed") {
+            heading.textContent = "Chuyến đi đã bị hủy";
+            cancelButton.disabled = true;
+            cancelButton.hidden = true;
+        } else if (trip.status === "Completed") {
+            heading.textContent = "Chuyến đi đã hoàn thành";
+            cancelButton.disabled = true;
+            cancelButton.hidden = true;
+        } else {
+            heading.textContent = "🎉 Tài xế đã nhận chuyến đi của bạn!";
+            cancelButton.disabled = false;
+            cancelButton.hidden = false;
+        }
+
+        setupRatingModule(trip.tripId, trip.status);
+
+        addTripInfo("Điểm đón", trip.pickupAddress);
+        addTripInfo("Điểm trả", trip.dropoffAddress);
+        addTripInfo("Trạng thái", trip.status);
+        addTripInfo(
+            "Giá chuyến đi",
+            new Intl.NumberFormat("vi-VN", {
+                style: "currency",
+                currency: "VND",
+                maximumFractionDigits: 0
+            }).format(Number(trip.finalFare) || 0)
+        );
+
+        if (trip.driverId) {
+            try {
+                const driver = await getDriverInfo(trip.driverId);
+                addTripInfo("Tên tài xế", driver.fullName);
+                addTripInfo("Biển số xe", driver.licensePlate);
+            } catch (error) {
+                console.error("Lỗi tải thông tin tài xế:", error);
+                addTripInfo("Tên tài xế", "Chưa tải được thông tin tài xế");
+                addTripInfo("Biển số xe", "Chưa tải được thông tin tài xế");
             }
-        })
-        .then(response => {
-            if (response.ok) {
-                alert("Đã hủy chuyến đi thành công!");
-                // Chuyển hướng về trang chủ hoặc trang đặt xe
-                window.location.href = 'index.html'; 
-            } else {
-                alert("Không thể hủy chuyến đi lúc này. Vui lòng thử lại!");
+        } else {
+            addTripInfo("Tên tài xế", "Đang tìm tài xế...");
+            addTripInfo("Biển số xe", "Đang cập nhật...");
+        }
+
+        if (!renderedMap) {
+            try {
+                await renderTripMap("map", trip);
+                renderedMap = true;
+            } catch (error) {
+                console.error("Lỗi hiển thị bản đồ:", error);
+                addTripInfo("Bản đồ", error.message);
             }
-        })
-        .catch(error => {
-            console.error('Lỗi khi hủy chuyến:', error);
-            alert("Lỗi kết nối đến server!");
-        });
+        }
+    } finally {
+        isLoadingTrip = false;
+    }
+}
+
+loadMatchedTrip().catch(error => {
+    console.error("Lỗi tải thông tin chuyến:", error);
+    document.getElementById("tripInfo").textContent = error.message;
+});
+
+setInterval(() => {
+    loadMatchedTrip().catch(error => {
+        console.error("Lỗi cập nhật thông tin chuyến:", error);
+    });
+}, 3000);
+
+document.getElementById("cancelTripBtn").addEventListener("click", async () => {
+    if (!tripId || !confirm("Bạn có chắc chắn muốn hủy chuyến đi này không?")) return;
+
+    try {
+        const response = await fetch(
+            `http://localhost:5002/api/trips/${encodeURIComponent(tripId)}/cancel`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" }
+            }
+        );
+        if (!response.ok) {
+            throw new Error(`Không thể hủy chuyến (HTTP ${response.status}).`);
+        }
+
+        await loadMatchedTrip();
+    } catch (error) {
+        console.error("Lỗi khi hủy chuyến:", error);
+        alert(error.message);
     }
 });
