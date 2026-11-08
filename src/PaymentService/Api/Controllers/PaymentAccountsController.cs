@@ -16,7 +16,7 @@ public class PaymentAccountsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateAccount([FromForm] CreatePaymentAccountRequestDto request)
+    public async Task<IActionResult> CreateAccount([FromBody] CreatePaymentAccountRequestDto request)
     {
         var result = await _paymentAccountService.CreatePaymentAccountAsync(request);
         return CreatedAtAction(nameof(GetById), new { id = result.AccountId }, result);
