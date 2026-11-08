@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>SwiftRide | Trung tâm thông báo</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@10.0.0/dist/browser/signalr.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="SwiftRide trang chủ">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>Swift<span class="brand-accent">Ride</span><small>MOVE WITH EASE</small></span>
+      </a>
+
+      <div class="side-label">KHÔNG GIAN CỦA BẠN</div>
+      <nav aria-label="Điều hướng chính">
+        <a class="nav-item" href="http://localhost:5201/swagger" target="_blank" rel="noreferrer">
+          <span class="nav-icon" aria-hidden="true">⌂</span> Tổng quan
+        </a>
+        <a class="nav-item active" href="/" aria-current="page">
+          <span class="nav-icon" aria-hidden="true">♧</span> Thông báo
+          <span class="nav-badge" id="navUnread">0</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+      <section class="connection-card" aria-live="polite">
+        <span class="connection-indicator" id="connectionDot"></span>
+        <div>
+          <strong id="connectionLabel">Chưa kết nối</strong>
+          <small id="connectionDetail">Nhập tài khoản để bắt đầu</small>
+        </div>
+      </section>
+      <div class="sidebar-footer">SwiftRide Notification Service</div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="breadcrumbs">Ứng dụng <span>/</span> <strong>Thông báo</strong></div>
+        <a class="monitor-link" href="http://localhost:3001/d/swiftride-observability/swiftride-observability" target="_blank" rel="noreferrer">
+          <span aria-hidden="true">▥</span> Monitoring
+        </a>
+      </header>
+
+      <section class="page-heading">
+        <div>
+          <div class="eyebrow">SWIFTRIDE • NOTIFICATION CENTER</div>
+          <h1>Trung tâm thông báo</h1>
+          <p>Cập nhật chuyến đi theo thời gian thực, dành riêng cho bạn.</p>
+        </div>
+        <div class="heading-decoration" aria-hidden="true"><span>✳</span></div>
+      </section>
+
+      <section class="setup-panel" aria-labelledby="setupTitle">
+        <div class="setup-copy">
+          <div class="setup-icon" aria-hidden="true">↗</div>
+          <div>
+            <h2 id="setupTitle">Kết nối nhận thông báo</h2>
+            <p>Chọn vai trò và nhập Rider ID của bạn để xem lịch sử, nhận cập nhật trực tiếp.</p>
+          </div>
+        </div>
+        <form id="connectForm" class="connect-form">
+          <label class="sr-only" for="roleSelect">Vai trò</label>
+          <select id="roleSelect" aria-label="Vai trò">
+            <option value="rider">Hành khách</option>
+            <option value="driver">Tài xế</option>
+          </select>
+          <label class="sr-only" for="userId">Rider ID</label>
+          <input id="userId" name="userId" maxlength="128" placeholder="Nhập Rider ID (ví dụ: rider-001)" autocomplete="username" required>
+          <button class="button-primary" id="connectButton" type="submit">Kết nối <span aria-hidden="true">→</span></button>
+        </form>
+      </section>
+
+      <section class="notification-panel" aria-labelledby="notificationsTitle">
+        <div class="panel-heading">
+          <div>
+            <h2 id="notificationsTitle">Thông báo của bạn <span class="count-pill" id="totalCount">0</span></h2>
+            <p id="historyDescription">Đăng nhập để xem các cập nhật mới nhất.</p>
+          </div>
+          <button class="button-quiet" id="refreshButton" type="button" title="Tải lại lịch sử" aria-label="Tải lại lịch sử">↻ <span>Làm mới</span></button>
+        </div>
+
+        <div class="toolbar">
+          <div class="filter-tabs" role="group" aria-label="Lọc thông báo">
+            <button class="filter-tab selected" data-filter="all" type="button">Tất cả <span id="allCount">0</span></button>
+            <button class="filter-tab" data-filter="unread" type="button">Chưa đọc <span id="unreadCount">0</span></button>
+          </div>
+          <span class="live-caption"><span class="live-dot"></span> Cập nhật trực tiếp</span>
+        </div>
+
+        <div class="notification-list" id="notificationList" aria-live="polite" aria-busy="false">
+          <div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">♧</div>
+            <strong>Sẵn sàng đón tin mới</strong>
+            <p>Kết nối tài khoản để xem thông báo chuyến đi và thanh toán.</p>
+          </div>
+        </div>
+        <div class="panel-footer" id="listFooter">Lịch sử thông báo được lưu an toàn trong hệ thống.</div>
+      </section>
+
+      <footer class="page-footer">© 2026 SwiftRide <span>•</span> Ride smarter, arrive happier.</footer>
+    </main>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="assertive" aria-relevant="additions"></div>
+</body>
+</html>
