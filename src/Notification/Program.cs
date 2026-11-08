@@ -64,6 +64,7 @@ builder.Services.AddMassTransit(x =>
     x.AddConsumer<NoDriverAvailableEventConsumer>();
     x.AddConsumer<TripCompletedEventConsumer>();
     x.AddConsumer<PaymentEventConsumer>();
+    x.AddConsumer<PaymentFailedEventConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {

@@ -54,8 +54,36 @@ public class TripRepository : ITripRepository
 
     public async Task UpdateAsync(Trip trip)
     {
+        if (trip.Status == "Completed")
+        {
+            var tripId = trip.TripId.ToString();
+            var alreadyQueued = await _context.TripOutboxes
+                .AnyAsync(o => o.EventType == "TripCompletedEvent" && o.Payload.Contains(tripId));
+
+            if (!alreadyQueued)
+            {
+                var completedEvent = new TripCompletedEvent
+                {
+                    TripId = trip.TripId,
+                    RiderId = trip.RiderId,
+                    DriverId = trip.DriverId ?? string.Empty,
+                    FinalFare = trip.FinalFare,
+                    CompletedAt = trip.CompletedAt ?? DateTime.UtcNow
+                };
+
+                var options = new JsonSerializerOptions
+                {
+                    Converters = { new JsonStringEnumConverter() }
+                };
+
+                await _context.TripOutboxes.AddAsync(
+                    new TripOutbox(
+                        "TripCompletedEvent",
+                        JsonSerializer.Serialize(completedEvent, options)));
+            }
+        }
+
         _context.Trips.Update(trip);
-        await Task.CompletedTask;
     }
 
     public async Task SaveChangesAsync()

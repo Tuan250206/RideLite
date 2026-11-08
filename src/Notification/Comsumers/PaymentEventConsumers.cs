@@ -1,42 +1,48 @@
 using System.Diagnostics;
 using MassTransit;
 using NotificationService.Services;
-using SwiftRide.Events;
+using PaymentService.Application.Events;
 
 namespace NotificationService.Consumers;
 
-public class PaymentEventConsumer : IConsumer<PaymentSettledEvent>
+public class PaymentEventConsumer : IConsumer<PaymentCompletedEvent>
 {
     private readonly INotificationSender _notificationSender;
 
     public PaymentEventConsumer(INotificationSender notificationSender)
-    {
-        _notificationSender = notificationSender;
-    }
+        => _notificationSender = notificationSender;
 
-    public async Task Consume(ConsumeContext<PaymentSettledEvent> context)
+    public Task Consume(ConsumeContext<PaymentCompletedEvent> context)
     {
         var msg = context.Message;
 
-        if (msg.IsSuccess)
-        {
-            await _notificationSender.SendToUserAsync(
-                msg.RiderId,
-                "Thanh toán thành công",
-                $"Bạn đã thanh toán {msg.Amount:C}. Cảm ơn bạn!",
-                context.MessageId,
-                context.CorrelationId?.ToString() ?? Activity.Current?.TraceId.ToString(),
-                context.CancellationToken);
-        }
-        else
-        {
-            await _notificationSender.SendToUserAsync(
-                msg.RiderId,
-                "Thanh toán thất bại",
-                "Có lỗi xảy ra khi trừ tiền, vui lòng kiểm tra lại phương thức thanh toán.",
-                context.MessageId,
-                context.CorrelationId?.ToString() ?? Activity.Current?.TraceId.ToString(),
-                context.CancellationToken);
-        }
+        return _notificationSender.SendToUserAsync(
+            msg.RiderId.ToString(),
+            "Thanh toán thành công",
+            $"Bạn đã thanh toán {msg.Amount:N0} VND cho chuyến {msg.TripId}.",
+            context.MessageId,
+            context.CorrelationId?.ToString() ?? Activity.Current?.TraceId.ToString(),
+            context.CancellationToken);
+    }
+}
+
+public class PaymentFailedEventConsumer : IConsumer<PaymentFailedEvent>
+{
+    private readonly INotificationSender _notificationSender;
+
+    public PaymentFailedEventConsumer(INotificationSender notificationSender)
+        => _notificationSender = notificationSender;
+
+    public Task Consume(ConsumeContext<PaymentFailedEvent> context)
+    {
+        var msg = context.Message;
+
+        return _notificationSender.SendToUserAsync(
+            msg.RiderId.ToString(),
+            "Thanh toán thất bại",
+            $"Không thể trừ {msg.Amount:N0} VND cho chuyến {msg.TripId}: {msg.Reason}",
+            context.MessageId,
+            context.CorrelationId?.ToString() ?? Activity.Current?.TraceId.ToString(),
+            context.CancellationToken);
     }
 }

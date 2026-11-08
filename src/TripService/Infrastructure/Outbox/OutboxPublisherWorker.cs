@@ -41,12 +41,12 @@ public class OutboxPublisherWorker : BackgroundService
 
                 foreach (var outbox in pendingEvents)
                 {
-                    try
+                    try 
                     {
                         if (outbox.EventType == "TripCreatedEvent")
                         {
-                            var options = new JsonSerializerOptions 
-                            { 
+                            var options = new JsonSerializerOptions
+                            {
                                 PropertyNameCaseInsensitive = true,
                                 Converters = { new JsonStringEnumConverter() } // Bắt buộc có để đọc Enum VehicleType
                             };
@@ -56,13 +56,42 @@ public class OutboxPublisherWorker : BackgroundService
                             if (tripEvent != null && tripEvent.TripId != Guid.Empty)
                             {
                                 await publishEndpoint.Publish(tripEvent, stoppingToken);
-                                _logger.LogInformation("==> [OUTBOX PUBLISHED] TripId: {TripId} | Lat: {Lat}, Lng: {Lng}", 
+                                _logger.LogInformation("==> [OUTBOX PUBLISHED] TripId: {TripId} | Lat: {Lat}, Lng: {Lng}",
                                     tripEvent.TripId, tripEvent.PickupLat, tripEvent.PickupLng);
                             }
                             else
                             {
                                 _logger.LogError("==> [OUTBOX ERROR] Deserialize ra TripId rỗng! Payload gốc: {Payload}", outbox.Payload);
                             }
+                        }
+                        else if (outbox.EventType == "TripCompletedEvent")
+                        {
+                            var completedOptions = new JsonSerializerOptions
+                            {
+                                PropertyNameCaseInsensitive = true
+                            };
+
+                            var completedEvent = JsonSerializer.Deserialize<TripCompletedEvent>(
+                                outbox.Payload, completedOptions);
+
+                            if (completedEvent != null && completedEvent.TripId != Guid.Empty)
+                            {
+                                await publishEndpoint.Publish(completedEvent, stoppingToken);
+                                _logger.LogInformation(
+                                    "==> [OUTBOX PUBLISHED] TripCompletedEvent TripId: {TripId} | Fare: {Fare}",
+                                    completedEvent.TripId, completedEvent.FinalFare);
+                            }
+                            else
+                            {
+                                _logger.LogError(
+                                    "==> [OUTBOX ERROR] TripCompletedEvent deserialize loi: {Payload}",
+                                    outbox.Payload);
+                            }
+                        }
+                        else
+                        {
+                            _logger.LogWarning(
+                                "==> [OUTBOX SKIP] Chua ho tro EventType: {EventType}", outbox.EventType);
                         }
 
                         outbox.MarkAsProcessed();
