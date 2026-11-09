@@ -38,6 +38,14 @@ public class TripDbContext : DbContext
                 entity.Property(t => t.Distance).HasPrecision(18, 2);
                 entity.Property(t => t.EstimatedTime).HasPrecision(18, 2);
                 entity.Property(t => t.FinalFare).HasPrecision(18, 2);
+                entity.Property(t => t.PaymentMethod)
+                    .HasMaxLength(20)
+                    .IsRequired();
+                entity.Property(t => t.PaymentToken)
+                    .HasMaxLength(200)
+                    .IsRequired(false);
+                entity.Property(t => t.PaymentMethodSelected)
+                    .HasDefaultValue(false);
                 
                 entity.Property(t => t.PickupLat).HasPrecision(10, 6);
                 entity.Property(t => t.PickupLng).HasPrecision(10, 6);

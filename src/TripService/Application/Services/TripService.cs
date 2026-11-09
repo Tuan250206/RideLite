@@ -45,6 +45,16 @@ public class TripService : ITripService
         return MapToDto(trip);
     }
 
+    public async Task SelectPaymentMethodAsync(Guid tripId, string paymentMethod, string? paymentToken)
+    {
+        var trip = await _tripRepository.GetByIdAsync(tripId)
+            ?? throw new KeyNotFoundException("Không tìm thấy chuyến đi.");
+
+        trip.SelectPaymentMethod(paymentMethod, paymentToken);
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+    }
+
     private static TripResponseDto MapToDto(Trip trip)
     {
         return new TripResponseDto
@@ -63,6 +73,8 @@ public class TripService : ITripService
             Distance = trip.Distance,
             EstimatedTime = trip.EstimatedTime,
             FinalFare = trip.FinalFare,
+            PaymentMethod = trip.PaymentMethod,
+            PaymentMethodSelected = trip.PaymentMethodSelected,
             CancellationReason = trip.CancellationReason,
             Rating = trip.Rating,
             CreatedAt = trip.CreatedAt,

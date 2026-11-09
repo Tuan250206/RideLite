@@ -16,6 +16,8 @@ public class TripResponseDto
     public decimal Distance { get; set; }
     public decimal EstimatedTime { get; set; }
     public decimal FinalFare { get; set; }
+    public string PaymentMethod { get; set; } = "WALLET";
+    public bool PaymentMethodSelected { get; set; }
     public string? CancellationReason { get; set; }
     public int? Rating { get; set; }
     public DateTime CreatedAt { get; set; }

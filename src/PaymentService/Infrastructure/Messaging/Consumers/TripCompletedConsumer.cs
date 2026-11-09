@@ -68,9 +68,14 @@ public class TripCompletedConsumer : IConsumer<TripCompletedEvent>
             RiderId: eventData.RiderId,
             DriverId: eventData.DriverId,
             Amount: eventData.FinalFare,
-            Method: PaymentMethod.WALLET,
+            Method: Enum.TryParse<PaymentMethod>(
+                eventData.PaymentMethod,
+                ignoreCase: true,
+                out var paymentMethod)
+                ? paymentMethod
+                : PaymentMethod.WALLET,
             TipAmount: 0m,
-            PaymentToken: null);
+            PaymentToken: eventData.PaymentToken);
 
         // ------------------------------------------------------------------
         // Bước 2: Xử lý thanh toán.

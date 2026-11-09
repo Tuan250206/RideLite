@@ -68,6 +68,8 @@ public class TripRepository : ITripRepository
                     RiderId = trip.RiderId,
                     DriverId = trip.DriverId ?? string.Empty,
                     FinalFare = trip.FinalFare,
+                    PaymentMethod = trip.PaymentMethod,
+                    PaymentToken = trip.PaymentToken,
                     CompletedAt = trip.CompletedAt ?? DateTime.UtcNow
                 };
 

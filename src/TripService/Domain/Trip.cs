@@ -25,6 +25,9 @@ public class Trip
     public decimal EstimatedTime { get; private set; }
     public decimal FinalFare { get; private set; }
     public int RetryCount { get; private set; } = 0;
+    public string PaymentMethod { get; private set; } = "WALLET";
+    public string? PaymentToken { get; private set; }
+    public bool PaymentMethodSelected { get; private set; }
 
     // Các trường bổ sung quản lý kết thúc/hủy chuyến (Khớp ERD)
     public string? CancellationReason { get; private set; }
@@ -61,7 +64,9 @@ public class Trip
         VehicleType vehicleType, // Rider chọn loại xe (Bike / Car4 / Car7)
         decimal distance,
         decimal estimatedTime,
-        decimal finalFare)
+        decimal finalFare,
+        string paymentMethod = "WALLET",
+        string? paymentToken = null)
     {
         TripId = Guid.NewGuid();
         RiderId = riderId;
@@ -75,6 +80,8 @@ public class Trip
         Distance = distance;
         EstimatedTime = estimatedTime;
         FinalFare = finalFare;
+        PaymentMethod = paymentMethod;
+        PaymentToken = paymentToken;
         State = new RequestedState();
         CreatedAt = DateTime.UtcNow;
         UpdatedAt = DateTime.UtcNow;
@@ -91,6 +98,27 @@ public class Trip
     public void ClearDriverAssignment()
     {
         DriverId = null;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void SelectPaymentMethod(string paymentMethod, string? paymentToken)
+    {
+        if (Status != "Requested")
+            throw new InvalidOperationException("Chỉ có thể chọn phương thức thanh toán khi chuyến đang ở trạng thái Requested.");
+
+        if (!string.Equals(paymentMethod, "WALLET", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(paymentMethod, "CARD", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("PaymentMethod phải là WALLET hoặc CARD.");
+
+        if (string.Equals(paymentMethod, "CARD", StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrWhiteSpace(paymentToken))
+            throw new ArgumentException("PaymentToken bắt buộc khi thanh toán bằng CARD.");
+
+        PaymentMethod = paymentMethod.ToUpperInvariant();
+        PaymentToken = string.Equals(PaymentMethod, "CARD", StringComparison.Ordinal)
+            ? paymentToken
+            : null;
+        PaymentMethodSelected = true;
         UpdatedAt = DateTime.UtcNow;
     }
 

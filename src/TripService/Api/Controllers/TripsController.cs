@@ -46,6 +46,33 @@ public class TripsController : ControllerBase
         return Ok(new { message = "Tạo chuyến đi thành công", tripId = result.TripId });
     }
 
+    [HttpPost("{id:guid}/payment-method")]
+    public async Task<IActionResult> SelectPaymentMethod(
+        Guid id,
+        [FromBody] ConfirmPaymentRequest request)
+    {
+        try
+        {
+            await _tripService.SelectPaymentMethodAsync(
+                id,
+                request.PaymentMethod,
+                request.PaymentToken);
+            return Ok(new { message = "Đã chọn phương thức thanh toán." });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
+
     //2. Lấy thông tin chuyến đi theo TripId
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetTripById(Guid id)
@@ -91,6 +118,11 @@ public class TripsController : ControllerBase
         if (trip.Status != "Requested")
         {
             return Conflict(new { message = $"Chuyến đang ở trạng thái {trip.Status}." });
+        }
+
+        if (!trip.PaymentMethodSelected)
+        {
+            return Conflict(new { message = "Rider chưa chọn phương thức thanh toán." });
         }
 
         if (!string.Equals(trip.DriverId, request.DriverId, StringComparison.OrdinalIgnoreCase))
