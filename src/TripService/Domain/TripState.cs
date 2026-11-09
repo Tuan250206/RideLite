@@ -58,6 +58,7 @@ public sealed class PickedUpState : TripState
     public override string Name => "PickedUp";
 
     public override TripState Complete() => new CompletedState();
+    public override TripState Cancel() => new CancelledState();
 }
 
 // 4. Đã trả khách & Hoàn thành

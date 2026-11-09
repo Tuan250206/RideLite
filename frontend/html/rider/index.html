@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="../../css/rider.css">
 </head>
 <body>
-  <main class="container">
+  <main class="container booking-container">
     <nav class="page-nav" aria-label="Điều hướng">
       <span class="page-nav-current">Người đi xe</span>
       <a href="../home.html">Chọn khu vực</a>
@@ -26,16 +26,24 @@
       <button type="button" class="btn-gps" id="gpsButton">
         📍 Dùng vị trí hiện tại
       </button>
-      <p class="gps-hint">Có thể gõ địa chỉ tay hoặc lấy GPS. Cả hai đều được.</p>
+      <p class="gps-hint">Chỉ nhập tên quận sẽ dùng tọa độ khu vực gần đúng; nhập thêm số nhà/đường để chính xác hơn.</p>
     </div>
 
     <div class="form-group">
       <label for="dropoffAddress">Điểm đến</label>
       <input id="dropoffAddress" value="Quận 7, TP.HCM" placeholder="Nhập điểm đến">
-      <input id="dropoffLat" type="hidden" value="10.7800">
-      <input id="dropoffLng" type="hidden" value="106.7000">
-      <p class="gps-hint">Demo: điểm đến đang dùng tọa độ cố định. Có thể gắn bản đồ sau.</p>
+      <input id="dropoffLat" type="hidden" value="">
+      <input id="dropoffLng" type="hidden" value="">
+      <p class="gps-hint">Chỉ nhập tên quận sẽ dùng tọa độ khu vực gần đúng; nhập thêm số nhà/đường để chính xác hơn.</p>
     </div>
+
+    <section class="booking-map-section" aria-labelledby="bookingMapTitle">
+      <h2 id="bookingMapTitle">Bản đồ điểm đón và điểm đến</h2>
+      <p id="bookingMapStatus" class="gps-hint" role="status" aria-live="polite">
+        Nhập cả hai địa điểm rồi rời khỏi ô nhập để xem bản đồ.
+      </p>
+      <div id="bookingMap" class="booking-map" aria-label="Bản đồ điểm đón và điểm đến" hidden></div>
+    </section>
 
     <div class="form-group">
       <label for="vehicleType">Loại xe</label>
@@ -52,6 +60,7 @@
   </main>
 
   <script src="../../js/shared/api.js"></script>
+  <script src="../../js/shared/trip-map.js"></script>
   <script src="../../js/rider/booking.js"></script>
 </body>
 </html>

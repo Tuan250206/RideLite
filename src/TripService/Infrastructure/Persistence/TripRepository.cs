@@ -97,4 +97,15 @@ public class TripRepository : ITripRepository
             .Where(t => t.Status == status)
             .ToListAsync();
     }
+
+    public async Task<IEnumerable<Trip>> GetActiveByDriverIdAsync(string driverId)
+    {
+        return await _context.Trips
+            .Where(t => t.DriverId == driverId &&
+                        (t.Status == "Requested" ||
+                         t.Status == "Accepted" ||
+                         t.Status == "PickedUp"))
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync();
+    }
 }

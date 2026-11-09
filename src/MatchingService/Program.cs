@@ -53,7 +53,6 @@ builder.Services.AddSingleton<IMongoDatabase>(sp =>
 // Đăng ký các Service gốc của Matching
 builder.Services.AddSingleton<IDriverRepository, MongoDriverRepository>();
 builder.Services.AddSingleton<IMatchingAttemptService, MatchingAttemptService>();
-builder.Services.AddScoped<ITripEventPublisher, RabbitMqTripEventPublisher>();
 
 // --- ĐĂNG KÝ CÁC THÀNH PHẦN PRICING ---
 builder.Services.AddSingleton<IPricingConfigRepository>(sp => 
@@ -91,8 +90,9 @@ builder.Services.AddCors(options =>
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<TripCreatedConsumer>();
-    x.AddConsumer<TripCompletedConsumer>();   // ← trả tài xế về RẢNH sau khi chuyến xong
-    x.AddConsumer<DriverRejectedConsumer>();  // ← luồng "tài xế từ chối → tìm tài xế khác"
+    x.AddConsumer<TripCompletedConsumer>();        // trả tài xế về RẢNH khi chuyến Completed
+    x.AddConsumer<DriverRejectedConsumer>();       // tài xế từ chối → tìm tài xế khác
+    x.AddConsumer<DriverTripCancelledConsumer>();  // huỷ chuyến → trả tài xế về rảnh
 
     x.UsingRabbitMq((context, cfg) =>
     {

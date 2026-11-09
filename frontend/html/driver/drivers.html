@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SwiftRide - Bảng điều khiển Tài xế</title>
-    <!-- Đường dẫn CSS chuẩn dựa theo cây thư mục của bạn -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <link rel="stylesheet" href="../../css/driver.css">
 </head>
 <body>
@@ -12,26 +12,36 @@
     <div class="container">
         <h2>🚗 Bảng điều khiển Tài xế</h2>
 
+        <div class="driver-selector">
+            <label for="driverId">Driver ID</label>
+            <input id="driverId" list="driverOptions" placeholder="Chọn hoặc nhập Driver ID" autocomplete="off">
+            <datalist id="driverOptions"></datalist>
+            <button id="loadDriverTrips" class="btn accept-btn" type="button">Tải chuyến của tôi</button>
+            <p class="driver-hint">Tài xế đăng nhập bằng cách nhập hoặc chọn Driver ID của mình. Chuyến mới sẽ tự cập nhật.</p>
+        </div>
+
         <!-- 1. Khung hiển thị chuyến đi đang thực hiện (Sẽ hiện ra sau khi bấm Nhận chuyến) -->
         <div id="activeTripContainer" style="display: none;" class="active-trip-box">
             <h3>📍 Chuyến đi hiện tại</h3>
             <div id="activeTripDetails"></div>
+            <div id="driverTripMap" class="trip-map" aria-label="Bản đồ điểm đón và điểm trả"></div>
             <div class="action-buttons">
+                <button id="btnAccept" class="btn accept-btn">0. Nhận chuyến</button>
+                <button id="btnReject" class="btn reject-btn">Từ chối chuyến</button>
                 <button id="btnPickup" class="btn pickup-btn">1. Đã đón khách</button>
                 <button id="btnComplete" class="btn complete-btn">2. Hoàn thành chuyến</button>
+                <button id="btnCancelTrip" class="btn cancel-trip-btn">Hủy chuyến</button>
             </div>
         </div>
 
-        <!-- 2. Khung danh sách cuốc xe chờ nhận -->
         <div id="availableTripsSection">
-            <h3>📋 Danh sách cuốc xe đang chờ</h3>
-            <div id="tripList">
-                Đang tải danh sách chuyến đi...
-            </div>
+            <h3>📋 Chuyến đã được ghép với tôi</h3>
+            <div id="tripList">Đang tải chuyến...</div>
         </div>
     </div>
 
-    <!-- Đường dẫn JS chuẩn dựa theo cây thư mục của bạn -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="../../js/shared/trip-map.js"></script>
     <script src="../../js/driver/invites.js"></script>
 </body>
 </html>

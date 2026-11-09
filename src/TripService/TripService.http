@@ -1,6 +1,16 @@
 @TripService_HostAddress = http://localhost:5002
+@tripId = replace-with-an-accepted-trip-guid
+@driverId = replace-with-the-assigned-driver-id
 
 GET {{TripService_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+### Cancel an active trip as its assigned driver
+POST {{TripService_HostAddress}}/api/trips/{{tripId}}/driver-cancel
+Content-Type: application/json
+
+{
+  "driverId": "{{driverId}}"
+}

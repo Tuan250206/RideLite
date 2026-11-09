@@ -23,8 +23,8 @@ public class DriverMatchedConsumer : IConsumer<DriverMatchedEvent>
             // 1. Cập nhật thông tin định giá và khoảng cách vào Trip
             trip.UpdatePricing(message.Distance, message.EstimatedTime, message.FinalFare);
             
-            // 2. Chuyển trạng thái sang Accepted và gán tài xế
-            trip.AcceptTrip(message.DriverId);
+            // Matching assigns an offer; only the driver's accept action changes status.
+            trip.AssignDriver(message.DriverId);
 
             await _tripRepository.UpdateAsync(trip);
             await _tripRepository.SaveChangesAsync();

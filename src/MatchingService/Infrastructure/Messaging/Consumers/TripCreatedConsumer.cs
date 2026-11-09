@@ -68,7 +68,8 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
         // 3. Tìm tài xế GẦN NHẤT đang rảnh
         var driver = await _driverRepository.FindNearestDriverAsync(
             (double)message.PickupLat,
-            (double)message.PickupLng);
+            (double)message.PickupLng,
+            message.VehicleType);
 
         if (driver is not null)
         {

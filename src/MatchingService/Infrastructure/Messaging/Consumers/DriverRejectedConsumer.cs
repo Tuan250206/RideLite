@@ -72,6 +72,7 @@ public class DriverRejectedConsumer : IConsumer<DriverRejectedEvent>
             await _driverRepository.FindNearestDriverAsync(
                 message.PickupLatitude,
                 message.PickupLongitude,
+                message.VehicleType,
                 excludedDrivers);
 
         if (nextDriver is null)
@@ -106,7 +107,10 @@ public class DriverRejectedConsumer : IConsumer<DriverRejectedEvent>
         {
             TripId = message.TripId,
             DriverId = nextDriver.DriverId,
-            DriverName = nextDriver.FullName
+            DriverName = nextDriver.FullName,
+            Distance = message.Distance,     
+            EstimatedTime = message.EstimatedTime,
+            FinalFare = message.FinalFare
         });
     }
 }

@@ -7,7 +7,7 @@ async function submitDriver() {
     driverId: document.getElementById("driverId").value.trim(),
     fullName: document.getElementById("fullName").value.trim(),
     phone: document.getElementById("phone").value.trim(),
-    vehicleType: document.getElementById("vehicleType").value.trim() || "Car",
+    vehicleType: document.getElementById("vehicleType").value,
     licensePlate: document.getElementById("licensePlate").value.trim(),
     isAvailable: true,
     location: {

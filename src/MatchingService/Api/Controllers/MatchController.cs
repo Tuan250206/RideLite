@@ -1,5 +1,6 @@
 using MatchingService.Application.DTOs;
 using MatchingService.Application.Interfaces;
+using Matching.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MatchingService.Api.Controllers;
@@ -24,9 +25,13 @@ public class MatchController : ControllerBase
         if (request.PickupLongitude < -180 || request.PickupLongitude > 180)
             return BadRequest(new { message = "PickupLongitude must be between -180 and 180." });
 
+        if (!Enum.IsDefined(typeof(VehicleType), request.VehicleType))
+            return BadRequest(new { message = "VehicleType is invalid." });
+
         var driver = await _driverRepository.FindNearestDriverAsync(
             request.PickupLatitude,
-            request.PickupLongitude);
+            request.PickupLongitude,
+            request.VehicleType);
 
         if (driver is null)
         {

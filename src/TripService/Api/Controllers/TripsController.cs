@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging; // <-- Bổ sung
+using MassTransit;
 using SwiftRide.Events;
 using TripService.Application.DTOs;
 using TripService.Application.Interfaces;
@@ -14,15 +15,18 @@ public class TripsController : ControllerBase
     private readonly ITripService _tripService;
     private readonly ITripRepository _tripRepository;
     private readonly ILogger<TripsController> _logger; // <-- Thêm Logger
+    private readonly IPublishEndpoint _publishEndpoint;
 
     public TripsController(
         ITripService tripService, 
         ITripRepository tripRepository,
-        ILogger<TripsController> logger) // <-- Inject Logger
+        ILogger<TripsController> logger,
+        IPublishEndpoint publishEndpoint)
     {
         _tripService = tripService;
         _tripRepository = tripRepository;
         _logger = logger;
+        _publishEndpoint = publishEndpoint;
     }
 
     // 1. Rider tạo chuyến đi mới
@@ -66,11 +70,12 @@ public class TripsController : ControllerBase
         }
     }
 
-    // 3. Tài xế chấp nhận chuyến đi
+   // 3. Tài xế chấp nhận chuyến đi
     [HttpPost("{id:guid}/driver-accept")]
     public async Task<IActionResult> AcceptTrip(
         Guid id,
-        [FromBody] DriverAcceptRequest request)
+        [FromBody] DriverAcceptRequest request,
+        CancellationToken cancellationToken) // Thêm CancellationToken
     {
         if (string.IsNullOrWhiteSpace(request.DriverId))
         {
@@ -97,6 +102,13 @@ public class TripsController : ControllerBase
         await _tripRepository.UpdateAsync(trip);
         await _tripRepository.SaveChangesAsync();
 
+        // --- BẮN SỰ KIỆN QUA RABBITMQ ĐỂ MATCHING SERVICE CẬP NHẬT TRẠNG THÁI TÀI XẾ SANG BẬN ---
+        await _publishEndpoint.Publish(new DriverMatchedEvent
+        {
+            TripId = trip.TripId,
+            DriverId = request.DriverId
+        }, cancellationToken);
+
         // --- IN THÔNG BÁO RA CONSOLE ---
         _logger.LogInformation("==> [SUCCESS] Tài xế {DriverId} đã chấp nhận chuyến đi {TripId}!", request.DriverId, trip.TripId);
 
@@ -107,6 +119,51 @@ public class TripsController : ControllerBase
             driverId = trip.DriverId,
             status = trip.Status
         });
+    }
+
+    [HttpPost("{id:guid}/driver-cancel")]
+    public async Task<IActionResult> CancelTripByDriver(
+        Guid id,
+        [FromBody] DriverCancelRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.DriverId))
+        {
+            return BadRequest(new { message = "DriverId không được để trống." });
+        }
+
+        var trip = await _tripRepository.GetByIdAsync(id);
+        if (trip is null)
+        {
+            return NotFound(new { message = "Không tìm thấy chuyến đi." });
+        }
+
+        if (!string.Equals(trip.DriverId, request.DriverId, StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(new { message = "Tài xế không có quyền hủy chuyến này." });
+        }
+
+        if (trip.Status is not ("Accepted" or "PickedUp"))
+        {
+            return Conflict(new { message = $"Không thể hủy chuyến ở trạng thái {trip.Status}." });
+        }
+
+        trip.CancelTrip("Tài xế đã hủy chuyến.");
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+
+        await _publishEndpoint.Publish(new DriverTripCancelledEvent
+        {
+            TripId = trip.TripId,
+            DriverId = request.DriverId
+        }, cancellationToken);
+
+        _logger.LogInformation(
+            "Tài xế {DriverId} đã hủy chuyến {TripId}",
+            request.DriverId,
+            trip.TripId);
+
+        return Ok(new { message = "Đã hủy chuyến.", status = trip.Status });
     }
 
     // 4. Lấy danh sách các chuyến đi đang tìm tài xế (Status = "Requested")
@@ -123,6 +180,26 @@ public class TripsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "==> [ERROR] Lỗi khi lấy danh sách chuyến đang chờ.");
+            return StatusCode(500, new { message = "Lỗi hệ thống", error = ex.Message });
+        }
+    }
+
+    [HttpGet("driver/{driverId}/active")]
+    public async Task<IActionResult> GetActiveTripsForDriver(string driverId)
+    {
+        if (string.IsNullOrWhiteSpace(driverId))
+        {
+            return BadRequest(new { message = "DriverId không được để trống." });
+        }
+
+        try
+        {
+            var trips = await _tripRepository.GetActiveByDriverIdAsync(driverId);
+            return Ok(trips);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi khi lấy chuyến đang hoạt động của tài xế {DriverId}", driverId);
             return StatusCode(500, new { message = "Lỗi hệ thống", error = ex.Message });
         }
     }
@@ -156,7 +233,7 @@ public class TripsController : ControllerBase
 
     // 6. Hoàn thành chuyến đi (PickedUp -> Completed)
     [HttpPost("{id:guid}/complete")]
-    public async Task<IActionResult> CompleteTrip(Guid id, [FromBody] CompleteTripRequest request)
+    public async Task<IActionResult> CompleteTrip(Guid id, [FromBody] CompleteTripRequest request, CancellationToken cancellationToken)
     {
         var trip = await _tripRepository.GetByIdAsync(id);
         if (trip == null) return NotFound(new { message = "Không tìm thấy chuyến đi." });
@@ -166,6 +243,12 @@ public class TripsController : ControllerBase
             trip.CompleteTrip(request.Rating);
             await _tripRepository.UpdateAsync(trip);
             await _tripRepository.SaveChangesAsync();
+
+            await _publishEndpoint.Publish(new TripCompletedEvent
+        {
+            TripId = trip.TripId,
+            DriverId = trip.DriverId ?? string.Empty
+        }, cancellationToken);
 
             _logger.LogInformation("==> [SUCCESS] Hoàn thành chuyến đi TripId: {TripId}", id);
                         
@@ -196,8 +279,39 @@ public class TripsController : ControllerBase
         }
     }
 
-    public class RateTripDto
+    // 8. Rider hủy chuyến đi (hoặc từ chối giá cước)
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<IActionResult> CancelTripByRider(
+        Guid id,
+        [FromBody] RiderCancelRequest? request,
+        CancellationToken cancellationToken)
     {
-        public int Rating { get; set; }
+        var trip = await _tripRepository.GetByIdAsync(id);
+        if (trip is null)
+        {
+            return NotFound(new { message = "Không tìm thấy chuyến đi." });
+        }
+
+        // Kiểm tra nếu chuyến đã hoàn thành hoặc đã hủy trước đó thì không cho hủy nữa
+        if (trip.Status is "Completed" or "Cancelled")
+        {
+            return Conflict(new { message = $"Không thể hủy chuyến ở trạng thái {trip.Status}." });
+        }
+
+        // Cập nhật trạng thái chuyến đi thành Cancelled trong database
+        trip.CancelTrip(request?.Reason ?? "Rider cancelled the trip");
+        await _tripRepository.UpdateAsync(trip);
+        await _tripRepository.SaveChangesAsync();
+
+        // Bắn sự kiện qua MassTransit để MatchingService biết và trả trạng thái tài xế về rảnh (nếu đã được gán)
+        await _publishEndpoint.Publish(new DriverTripCancelledEvent
+        {
+            TripId = trip.TripId,
+            DriverId = trip.DriverId ?? string.Empty
+        }, cancellationToken);
+
+        _logger.LogInformation("==> [SUCCESS] Rider đã hủy chuyến đi {TripId}", trip.TripId);
+
+        return Ok(new { message = "Đã hủy chuyến thành công.", status = trip.Status });
     }
 }
