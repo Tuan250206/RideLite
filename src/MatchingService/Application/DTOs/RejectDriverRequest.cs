@@ -10,4 +10,8 @@ public class RejectDriverRequest
     public double PickupLongitude { get; set; }
 
     public VehicleType VehicleType { get; set; }
+
+    public decimal Distance { get; set; }
+    public decimal EstimatedTime { get; set; }
+    public decimal FinalFare { get; set; }
 }

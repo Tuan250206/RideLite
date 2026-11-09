@@ -151,7 +151,10 @@ public class DriversController : ControllerBase
             DriverId = request.DriverId,
             PickupLatitude = request.PickupLatitude,
             PickupLongitude = request.PickupLongitude,
-            VehicleType = request.VehicleType
+            VehicleType = request.VehicleType,
+            Distance = request.Distance,
+            EstimatedTime = request.EstimatedTime,
+            FinalFare = request.FinalFare
         }, HttpContext.RequestAborted);
 
         return Accepted(new

@@ -102,12 +102,9 @@ public class TripsController : ControllerBase
         await _tripRepository.UpdateAsync(trip);
         await _tripRepository.SaveChangesAsync();
 
-        // --- BẮN SỰ KIỆN QUA RABBITMQ ĐỂ MATCHING SERVICE CẬP NHẬT TRẠNG THÁI TÀI XẾ SANG BẬN ---
-        await _publishEndpoint.Publish(new DriverMatchedEvent
-        {
-            TripId = trip.TripId,
-            DriverId = request.DriverId
-        }, cancellationToken);
+        // KHÔNG publish DriverMatchedEvent o day: Trip cung consume chinh event nay
+        // (DriverMatchedConsumer -> UpdatePricing) nen gia that se bi ghi de ve 0.
+        // Matching da set tai xe sang ban ngay tai buoc match.
 
         // --- IN THÔNG BÁO RA CONSOLE ---
         _logger.LogInformation("==> [SUCCESS] Tài xế {DriverId} đã chấp nhận chuyến đi {TripId}!", request.DriverId, trip.TripId);
@@ -244,11 +241,8 @@ public class TripsController : ControllerBase
             await _tripRepository.UpdateAsync(trip);
             await _tripRepository.SaveChangesAsync();
 
-            await _publishEndpoint.Publish(new TripCompletedEvent
-        {
-            TripId = trip.TripId,
-            DriverId = trip.DriverId ?? string.Empty
-        }, cancellationToken);
+            // TripCompletedEvent da duoc ghi vao Outbox trong UpdateAsync (du RiderId + FinalFare)
+            // => khong publish truc tiep o day nua, tranh gui trung event voi gia 0.
 
             _logger.LogInformation("==> [SUCCESS] Hoàn thành chuyến đi TripId: {TripId}", id);
                         

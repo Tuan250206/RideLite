@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using PaymentService.Application.DTOs;
 using PaymentService.Application.Interfaces;
 
 namespace PaymentService.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class PaymentsController : ControllerBase
 {
