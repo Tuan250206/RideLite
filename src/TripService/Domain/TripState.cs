@@ -73,6 +73,7 @@ public sealed class CancelledState : TripState
     public override string Name => "Cancelled";
 }
 
+// 6. Chuyến đi thất bại (Không tìm thấy tài xế, hoặc lỗi hệ thống)
 public sealed class FailedState : TripState
 {
     public override string Name => "Failed";

@@ -26,7 +26,7 @@ public class TripDbContext : DbContext
                     .HasConversion<string>()
                     .HasMaxLength(20);
 
-                // 3. XÓA TOÀN BỘ HasConversion CŨ CỦA DriverId, CHỈ ĐỂ LẠI DÒNG NÀY:
+                // 3. XÓA TOÀN BỘ HasConversion CŨ CỦA DriverId
                 entity.Property(t => t.DriverId)
                     .HasMaxLength(50)
                     .IsRequired(false);
