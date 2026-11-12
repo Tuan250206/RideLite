@@ -7,7 +7,7 @@ namespace NotificationService.Services;
 
 public sealed class SignalRNotificationSender(
     IHubContext<NotificationHub> hubContext,
-    NotificationStore notificationStore,
+    INotificationStore notificationStore,
     ILogger<SignalRNotificationSender> logger) : INotificationSender
 {
     public Task SendToUserAsync(
@@ -50,15 +50,26 @@ public sealed class SignalRNotificationSender(
 
         try
         {
-            if (await notificationStore.SaveAsync(notification, cancellationToken))
+            if (!await notificationStore.SaveAsync(notification, cancellationToken))
             {
-                NotificationTelemetry.NotificationsCreated.Add(1);
+                NotificationTelemetry.NotificationsDuplicate.Add(1);
+                logger.LogInformation(
+                    "Duplicate notification {NotificationId} skipped.", notification.Id);
+                return;
             }
+
+            NotificationTelemetry.NotificationsCreated.Add(1);
 
             await hubContext.Clients.Group(groupName)
                 .SendAsync("ReceiveNotification", title, message, cancellationToken);
             NotificationTelemetry.NotificationsDelivered.Add(1);
-            logger.LogInformation("Notification delivered over SignalR.");
+            logger.LogInformation("Notification {NotificationId} delivered over SignalR.", notification.Id);
+        }
+        catch (Exception ex)
+        {
+            NotificationTelemetry.NotificationsFailed.Add(1);
+            logger.LogError(ex, "Failed to process notification {NotificationId}.", notification.Id);
+            throw;
         }
         finally
         {

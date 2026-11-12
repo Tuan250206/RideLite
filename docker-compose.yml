@@ -35,6 +35,20 @@ services:
       retries: 10
     restart: unless-stopped
 
+  notification-mongodb:
+    image: mongo:7.0
+    container_name: swiftride-notification-mongodb
+    ports:
+      - "127.0.0.1:27020:27017"
+    volumes:
+      - notification_mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   matching-mongodb:
     image: mongo:7.0
     container_name: swiftride-matching-mongodb
@@ -135,7 +149,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
-      ConnectionStrings__MongoDb: mongodb://trip-mongodb:27017
+      ConnectionStrings__MongoDb: mongodb://notification-mongodb:27017
       MongoDB__Database: SwiftRideNotifications
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Port: 5672
@@ -146,7 +160,7 @@ services:
     ports:
       - "127.0.0.1:5206:8080"
     depends_on:
-      trip-mongodb:
+      notification-mongodb:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -163,6 +177,16 @@ services:
       - "127.0.0.1:16686:16686"
     restart: unless-stopped
 
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: swiftride-loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.119.0
     container_name: swiftride-otel-collector
@@ -174,6 +198,7 @@ services:
       - ./src/observability/otel-collector.yml:/etc/otelcol-contrib/config.yml:ro
     depends_on:
       - jaeger
+      - loki
     restart: unless-stopped
 
   prometheus:
@@ -210,6 +235,8 @@ services:
 volumes:
   rabbitmq_data:
   trip_mongodb_data:
+  notification_mongodb_data:
+  loki_data:
   matching_mongodb_data:
   payment_postgres_data:
   prometheus_data:
