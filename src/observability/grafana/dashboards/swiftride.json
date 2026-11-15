@@ -204,6 +204,55 @@
       ],
       "title": "Notifications created per second",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "id": 6,
+      "targets": [
+        { "expr": "sum(increase(notifications_duplicate_total[1h]))", "legendFormat": "duplicates skipped (1h)", "refId": "A" },
+        { "expr": "sum(increase(notifications_failed_total[1h]))", "legendFormat": "failures (1h)", "refId": "B" }
+      ],
+      "title": "Notification duplicates and failures",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "id": 7,
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(notifications_delivery_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 delivery",
+          "refId": "A"
+        }
+      ],
+      "title": "Notification delivery latency p95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "id": 8,
+      "targets": [
+        { "expr": "rabbitmq_queue_messages_ready{queue=~\".*_error\"}", "legendFormat": "{{queue}}", "refId": "A" }
+      ],
+      "title": "Dead-letter (error) queues",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 32 },
+      "id": 9,
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
+      "targets": [
+        { "expr": "{service_name=~\".+\"}", "refId": "A" }
+      ],
+      "title": "Service logs",
+      "type": "logs"
     }
   ],
   "refresh": "10s",

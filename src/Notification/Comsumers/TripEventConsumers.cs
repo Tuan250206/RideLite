@@ -19,9 +19,28 @@ public class TripCreatedEventConsumer : IConsumer<TripCreatedEvent>
         var msg = context.Message;
         await _notificationSender.BroadcastToDriversAsync(
             "Chuyến đi mới",
-            $"Có chuyến đi mới từ {msg.PickupLocation} đến {msg.DropoffLocation}.",
-            context.MessageId,
+            $"Có chuyến đi mới từ {FirstNonEmpty(msg.PickupAddress, msg.PickupLocation)} đến {FirstNonEmpty(msg.DropoffAddress, msg.DropoffLocation)}.",
+            NotificationIds.From("trip-created", msg.TripId),
             context.CorrelationId?.ToString() ?? Activity.Current?.TraceId.ToString(),
+            context.CancellationToken);
+    }
+
+    private static string FirstNonEmpty(string primary, string fallback) =>
+        string.IsNullOrWhiteSpace(primary) ? fallback : primary;
+}
+
+public class TripServiceCompletedEventConsumer(INotificationSender sender)
+    : IConsumer<TripService.Application.Events.TripCompletedEvent>
+{
+    public Task Consume(ConsumeContext<TripService.Application.Events.TripCompletedEvent> context)
+    {
+        var msg = context.Message;
+        return sender.SendToUserAsync(
+            msg.RiderId.ToString(),
+            "Chuyến đi hoàn tất",
+            "Chuyến đi của bạn đã hoàn tất.",
+            NotificationIds.From("trip-completed", msg.TripId),
+            Activity.Current?.TraceId.ToString() ?? context.CorrelationId?.ToString(),
             context.CancellationToken);
     }
 }

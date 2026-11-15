@@ -4,7 +4,12 @@ using NotificationService.Models;
 
 namespace NotificationService.Services;
 
-public sealed class NotificationStore
+public interface INotificationStore
+{
+    Task<bool> SaveAsync(NotificationRecord notification, CancellationToken cancellationToken);
+}
+
+public sealed class NotificationStore : INotificationStore
 {
     private readonly IMongoClient _mongoClient;
     private readonly IMongoCollection<NotificationRecord> _notifications;

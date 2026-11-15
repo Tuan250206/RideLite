@@ -90,7 +90,7 @@ API đánh dấu đã đọc trả `204 No Content` khi thành công. Notificati
 Trước tiên khởi động các dependency cần cho Notification:
 
 ```powershell
-docker compose up -d rabbitmq trip-mongodb jaeger otel-collector
+docker compose up -d rabbitmq trip-mongodb jaeger otel-collector loki
 ```
 
 Mở PowerShell tại repository root và chạy:
@@ -134,7 +134,7 @@ Health endpoints:
 ## Còn thiếu
 Dashboard chưa có đủ các chỉ số trong PDF như tỷ lệ đặt chuyến thành công, thời gian matching và tỷ lệ thanh toán lỗi. Dashboard hiện tại ở swiftride.json.
 
-Chống xử lý trùng: lịch sử thông báo có chống tạo bản ghi trùng theo message ID, nhưng event lặp vẫn có thể phát toast SignalR lần nữa. Đây là điểm chưa đáp ứng trọn yêu cầu consumer idempotent trong PDF.
+Chống xử lý trùng: Notification bỏ qua việc gửi lại khi ID thông báo đã được lưu. Các event sử dụng ID nghiệp vụ ổn định có thể được chống trùng khi phát lại.
 
 Kiểm tra lỗi và dead-letter: đã cấu hình retry và MassTransit chuyển message lỗi sang error queue; chưa diễn tập tình huống message lỗi nhiều lần hoặc có công cụ theo dõi/phát lại các message đó.
 
