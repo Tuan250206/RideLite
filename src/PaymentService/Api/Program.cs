@@ -112,6 +112,7 @@ builder.Services.AddOpenTelemetry()
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddRuntimeInstrumentation()
+        .AddMeter(PaymentMetrics.MeterName)
         .AddOtlpExporter());
 
 // Add services to the container.
@@ -190,6 +191,11 @@ builder.Services.AddMassTransit(x =>
         {
             e.ConfigureConsumer<ProcessPayoutConsumer>(context);
         });
+        cfg.UseMessageRetry(r => r.Exponential(
+            retryLimit: 5, 
+            minInterval: TimeSpan.FromSeconds(1), 
+            maxInterval: TimeSpan.FromSeconds(30), 
+            intervalDelta: TimeSpan.FromSeconds(2)));
     });
     x.AddSagaStateMachine<TripPaymentSaga, TripPaymentState>()
     .MongoDbRepository(r =>

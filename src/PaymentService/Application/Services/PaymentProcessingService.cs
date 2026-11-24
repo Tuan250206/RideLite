@@ -100,6 +100,20 @@ public class PaymentProcessingService : IPaymentService
             throw new InvalidOperationException("Chỉ giao dịch đang PENDING mới được retry.");
         }
 
+        const int maxRetryAttempts = 3;
+        if (payment.RetryCount >= maxRetryAttempts)
+        {
+            // Vượt quá 3 lần mà cổng vẫn chưa xác nhận -> Chốt FAILED vĩnh viễn
+            await _paymentRepo.UpdateStatusWithEventAsync(
+                payment.PaymentId,
+                "FAILED",
+                PaymentEventFactory.ForFailed(payment, $"Giao dịch thất bại: Đã vượt quá số lần thử lại cho phép ({maxRetryAttempts} lần)."));
+            throw new InvalidOperationException($"Giao dịch đã vượt quá số lần retry cho phép ({maxRetryAttempts} lần). Đã chuyển sang FAILED.");
+        }
+        // Tăng biến đếm và lưu lại
+        payment.RetryCount++;
+        await _paymentRepo.UpdateStatusAsync(payment.PaymentId, "PENDING"); // hoặc cập nhật RetryCount
+
         // Giao cho processor của phương thức xử lý: hỏi lại gateway về ĐÚNG giao dịch cũ,
         // không charge lại, không đổi token.
         var processor = _processorFactory.Create(

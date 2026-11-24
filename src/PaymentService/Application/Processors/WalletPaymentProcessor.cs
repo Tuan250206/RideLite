@@ -166,6 +166,17 @@ public sealed class WalletPaymentProcessor : IPaymentMethodProcessor
 
         await _paymentAccountRepo.CreditAsync(riderAccount.AccountId, payment.Amount);
 
+        await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
+        {
+            EntryId = Guid.NewGuid(),
+            PaymentId = payment.PaymentId,
+            FromAccountId = SystemConstants.SystemAccountId, 
+            ToAccountId = riderAccount.AccountId,        
+            Amount = payment.Amount,
+            Description = $"Bù trừ Saga: Hoàn tiền cuốc xe {payment.TripId} do phân bổ Payout thất bại",
+            CreatedAt = DateTime.UtcNow
+        });
+
         await _paymentRepo.UpdateStatusWithEventAsync(
             paymentId, "REFUNDED", PaymentEventFactory.ForRefunded(payment));
     }

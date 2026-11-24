@@ -5,6 +5,7 @@ using PaymentService.Application.Events;
 using PaymentService.Application.Factories;
 using PaymentService.Application.Processors;
 using PaymentService.Domain.Enums;
+using PaymentService.Domain.Common;
 using SwiftRide.Events;
 
 namespace PaymentService.Infrastructure.Sagas;
@@ -85,7 +86,9 @@ public class TripPaymentSaga : MassTransitStateMachine<TripPaymentState>
                                 })),
 
                             // 👉 Charge thất bại: Dừng luôn
-                            notCharged => notCharged.TransitionTo(Failed)
+                            notCharged => notCharged
+                            .Then(ctx => PaymentMetrics.PaymentFailed.Add(1))
+                            .TransitionTo(Failed)
                         )
                 )
         );
@@ -94,12 +97,20 @@ public class TripPaymentSaga : MassTransitStateMachine<TripPaymentState>
         During(Crediting,
             // TH1: Payout thành công -> Chốt luồng hoàn tất!
             When(PayoutCompleted)
-                .Then(ctx => ctx.Saga.PayoutStatus = "SUCCESS")
+                .Then(ctx => 
+                {
+                    ctx.Saga.PayoutStatus = "SUCCESS";
+                    PaymentMetrics.PaymentSuccess.Add(1);
+                })
                 .TransitionTo(Completed),
 
             // TH2: Payout thất bại -> BÙ TRỪ: Hoàn tiền lại cho Rider!
             When(PayoutFailed)
-                .Then(ctx => ctx.Saga.PayoutStatus = "FAILED")
+                .Then(ctx => 
+                {
+                    ctx.Saga.PayoutStatus = "FAILED";
+                    PaymentMetrics.PaymentFailed.Add(1);
+                })
                 .TransitionTo(Compensating) // Đổi State: Đang hoàn tiền
                 .ThenAsync(async ctx =>
                 {
