@@ -35,6 +35,13 @@ public class MockCardPaymentGateway : IPaymentGateway
                 $"txn_{Guid.NewGuid():N}");
         }
 
+        if (paymentToken == "token_always_pending")
+        {
+            return new PaymentGatewayResult(
+                PaymentGatewayStatus.PENDING,
+                $"txn_pending_{Guid.NewGuid():N}");
+        }
+
         // Mặc định: thành công
         return new PaymentGatewayResult(
             PaymentGatewayStatus.SUCCEEDED,
@@ -72,6 +79,11 @@ public class MockCardPaymentGateway : IPaymentGateway
         if (gatewayTransactionId.Contains("fail"))
         {
             return new PaymentGatewayResult(PaymentGatewayStatus.FAILED, gatewayTransactionId, "Giao dịch bị từ chối.");
+        }
+
+        if (gatewayTransactionId.Contains("pending"))
+        {
+            return new PaymentGatewayResult(PaymentGatewayStatus.PENDING, gatewayTransactionId, "Giao dịch vẫn đang xử lý.");
         }
 
         return new PaymentGatewayResult(PaymentGatewayStatus.SUCCEEDED, gatewayTransactionId);

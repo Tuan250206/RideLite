@@ -9,7 +9,7 @@ RUN dotnet restore "SwiftRide.sln"
 
 # 3. Chuyển đến thư mục MatchingService và tiến hành publish
 WORKDIR "/src/src/MatchingService"
-RUN dotnet publish "MatchingService.csproj" -c Release --no-restore -o /app/publish
+RUN dotnet publish "MatchingService.csproj" -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

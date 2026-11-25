@@ -20,6 +20,7 @@ var mongoConnectionString = builder.Configuration.GetConnectionString("MongoDb")
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IMongoClient>(_ => new MongoClient(mongoConnectionString));
 builder.Services.AddSingleton<NotificationStore>();
+builder.Services.AddSingleton<INotificationStore>(sp => sp.GetRequiredService<NotificationStore>());
 builder.Services.AddSingleton<INotificationSender, SignalRNotificationSender>();
 
 builder.Services.AddCors(options =>
@@ -54,6 +55,7 @@ builder.Services.AddOpenTelemetry()
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddRuntimeInstrumentation()
+        .AddMeter("MassTransit")
         .AddMeter(NotificationTelemetry.MeterName)
         .AddOtlpExporter());
 
@@ -63,8 +65,11 @@ builder.Services.AddMassTransit(x =>
     x.AddConsumer<DriverMatchedEventConsumer>();
     x.AddConsumer<NoDriverAvailableEventConsumer>();
     x.AddConsumer<TripCompletedEventConsumer>();
+    x.AddConsumer<TripServiceCompletedEventConsumer>();
     x.AddConsumer<PaymentEventConsumer>();
     x.AddConsumer<PaymentFailedEventConsumer>();
+    x.AddConsumer<PaymentRefundedEventConsumer>();
+    x.AddConsumer<PaymentSettledEventConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {

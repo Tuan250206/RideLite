@@ -198,6 +198,16 @@ services:
       - "127.0.0.1:16686:16686"
     restart: unless-stopped
 
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: swiftride-loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.119.0
     container_name: swiftride-otel-collector
@@ -209,6 +219,7 @@ services:
       - ./src/observability/otel-collector.yml:/etc/otelcol-contrib/config.yml:ro
     depends_on:
       - jaeger
+      - loki
     restart: unless-stopped
 
   prometheus:
@@ -245,7 +256,12 @@ services:
 volumes:
   rabbitmq_data:
   trip_mongodb_data:
+<<<<<<< HEAD
   trip_mssql_data:
+=======
+  loki_data:
+  matching_mongodb_data:
+>>>>>>> 474dbc5679a365a99473486568a88e2e3625ad13
   payment_mongodb_data:
   payment_postgres_data:
   prometheus_data:

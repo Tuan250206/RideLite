@@ -2,6 +2,7 @@ using PaymentService.Application.DTOs;
 using PaymentService.Application.Events;
 using PaymentService.Application.Factories;
 using PaymentService.Application.Interfaces;
+using PaymentService.Application.Models;
 using PaymentService.Domain.Entities;
 using PaymentService.Domain.Interfaces;
 using PaymentService.Domain.Enums;
@@ -57,9 +58,6 @@ public class PaymentProcessingService : IPaymentService
             throw new ArgumentException("DriverId không hợp lệ.");
         }
 
-        // DriverId là chuỗi tự do của MatchingService còn RiderId là GUID, nên phải
-        // so sánh ở dạng chuỗi. Không phân biệt hoa/thường vì cùng một ID có thể
-        // được bên kia ghi bằng chữ thường.
         if (string.Equals(
                 request.RiderId.ToString(),
                 request.DriverId,
@@ -68,31 +66,17 @@ public class PaymentProcessingService : IPaymentService
             throw new ArgumentException("Rider và driver không được trùng nhau.");
         }
 
-        string idempotencyKey = $"TRIP_PAYMENT_{request.TripId}";
+        var processor = _processorFactory.Create(request.Method); string idempotencyKey = $"TRIP_PAYMENT_{request.TripId}" ; 
+        var charge = await processor.ChargeAsync(request, idempotencyKey); 
+        if (charge.Status != ChargeStatus.Charged) 
+        return new PaymentResponseDto(charge.PaymentId, request.TripId,
+            request.Amount + request.TipAmount,
+            charge.Status == ChargeStatus.Pending ? "PENDING" : "FAILED" ,
+            charge.Message); 
 
-        // 1. Kiểm tra Idempotency chống trừ tiền 2 lần.
-        //    Chỉ chặn khi giao dịch đã có kết quả CUỐI CÙNG (SUCCESS/REFUNDED).
-        //    Giao dịch FAILED phải cho phép chạy lại: ví dụ khách nạp thêm tiền rồi
-        //    thanh toán lại cho cùng chuyến. Nếu chặn cả FAILED thì chuyến đó
-        //    vĩnh viễn không bao giờ thanh toán được nữa.
-        var existingPayment = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey);
-        if (existingPayment != null && IsFinalStatus(existingPayment.Status))
-        {
-            return new PaymentResponseDto(
-                existingPayment.PaymentId,
-                existingPayment.TripId,
-                existingPayment.Amount,
-                existingPayment.Status,
-                "Giao dịch đã được xử lý trước đó (Idempotent)."
-            );
-        }
-
-        // 2. Phân luồng thanh toán:
-        //    Factory tự chọn processor theo phương thức (WALLET/CARD).
-        //    Việc tính tiền chia + ghi sổ cái do từng processor tự lo.
-        var processor = _processorFactory.Create(request.Method);
-
-        return await processor.ProcessAsync(request, idempotencyKey);
+        var payout = await processor.PayoutAsync(charge.PaymentId); 
+        return new PaymentResponseDto(charge.PaymentId, request.TripId,
+        request.Amount + request.TipAmount, payout.Status, payout.Message);
     }
 
     public async Task<PaymentResponseDto> RetryPaymentAsync(Guid paymentId)
@@ -115,6 +99,20 @@ public class PaymentProcessingService : IPaymentService
         {
             throw new InvalidOperationException("Chỉ giao dịch đang PENDING mới được retry.");
         }
+
+        const int maxRetryAttempts = 3;
+        if (payment.RetryCount >= maxRetryAttempts)
+        {
+            // Vượt quá 3 lần mà cổng vẫn chưa xác nhận -> Chốt FAILED vĩnh viễn
+            await _paymentRepo.UpdateStatusWithEventAsync(
+                payment.PaymentId,
+                "FAILED",
+                PaymentEventFactory.ForFailed(payment, $"Giao dịch thất bại: Đã vượt quá số lần thử lại cho phép ({maxRetryAttempts} lần)."));
+            throw new InvalidOperationException($"Giao dịch đã vượt quá số lần retry cho phép ({maxRetryAttempts} lần). Đã chuyển sang FAILED.");
+        }
+        // Tăng biến đếm và lưu lại
+        payment.RetryCount++;
+        await _paymentRepo.IncrementRetryCountAsync(payment.PaymentId, payment.RetryCount);
 
         // Giao cho processor của phương thức xử lý: hỏi lại gateway về ĐÚNG giao dịch cũ,
         // không charge lại, không đổi token.

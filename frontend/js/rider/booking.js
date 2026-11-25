@@ -404,9 +404,19 @@ async function bookTrip() {
       vehicleType: Number(vehicleTypeValue)
     };
 
+    const selectedMethod = document.getElementById("paymentMethodSelect")?.value || "WALLET";
+    localStorage.setItem("selectedPaymentMethod", selectedMethod);
+
     const result = await createTrip(data);
     if (!result?.tripId) {
       throw new Error("TripService không trả về mã chuyến.");
+    }
+
+    // 👉 B. Chọn phương thức thanh toán cho chuyến đi (WALLET hoặc CARD)
+    try {
+      await selectTripPaymentMethod(result.tripId, selectedMethod);
+    } catch (errMethod) {
+      console.warn("Không thể lưu phương thức qua API, fallback local:", errMethod);
     }
 
     localStorage.removeItem("matchedTrip");
@@ -442,3 +452,142 @@ document.getElementById("dropoffAddress").addEventListener("input", () => {
 
 document.getElementById("pickupAddress").addEventListener("blur", updateBookingMap);
 document.getElementById("dropoffAddress").addEventListener("blur", updateBookingMap);
+
+// ── 👉 AUTH MODAL & QUẢN LÝ VÍ RIDER ────────────────────────────────────
+function setupAuthModal() {
+  const authBtn = document.getElementById("authBtn");
+  const modal = document.getElementById("loginModal");
+  const closeBtn = document.getElementById("closeLoginModal");
+  const submitBtn = document.getElementById("submitLoginBtn");
+  const errorMsg = document.getElementById("loginErrorMsg");
+
+  const savedUser = sessionStorage.getItem("payment_user");
+  if (savedUser && authBtn) {
+    authBtn.textContent = `👤 ${savedUser}`;
+    authBtn.style.background = "#16a34a";
+  }
+
+  authBtn?.addEventListener("click", () => {
+    modal.style.display = "flex";
+    if (errorMsg) errorMsg.style.display = "none";
+  });
+
+  closeBtn?.addEventListener("click", () => {
+    modal.style.display = "none";
+  });
+
+  submitBtn?.addEventListener("click", async () => {
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value.trim();
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Đang xác thực...";
+
+    try {
+      const res = await fetch("http://localhost:5187/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+
+      if (!res.ok) {
+        throw new Error("Email hoặc mật khẩu không hợp lệ.");
+      }
+
+      const data = await res.json();
+      sessionStorage.setItem("payment_token", data.accessToken);
+      sessionStorage.setItem("payment_user", email);
+
+      if (authBtn) {
+        authBtn.textContent = `👤 ${email}`;
+        authBtn.style.background = "#16a34a";
+      }
+
+      modal.style.display = "none";
+      await loadWalletFromBackend();
+    } catch (err) {
+      if (errorMsg) {
+        errorMsg.textContent = "Lỗi: " + err.message;
+        errorMsg.style.display = "block";
+      }
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Đăng nhập";
+    }
+  });
+}
+
+let activeRiderAccountId = null;
+
+async function loadWalletFromBackend() {
+  const balanceEl = document.getElementById("walletBalance");
+  if (!balanceEl) return;
+
+  try {
+    const wallet = await getRiderWallet("11111111-1111-1111-1111-111111111111");
+    if (wallet && typeof wallet.balance === "number") {
+      activeRiderAccountId = wallet.accountId;
+      balanceEl.textContent = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(wallet.balance);
+      localStorage.setItem("riderWalletBalance", wallet.balance);
+    }
+  } catch (e) {
+    console.warn("Không kết nối được API ví, giữ số dư hiện tại.", e);
+  }
+}
+
+function initRiderWallet() {
+  const balanceEl = document.getElementById("walletBalance");
+  const msgEl = document.getElementById("walletStatusMsg");
+  let balance = Number(localStorage.getItem("riderWalletBalance") || 250000);
+
+  function formatVnd(val) {
+    return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(val);
+  }
+
+  function renderBalance(val) {
+    balance = val;
+    if (balanceEl) balanceEl.textContent = formatVnd(balance);
+    localStorage.setItem("riderWalletBalance", balance);
+  }
+
+  function notify(msg) {
+    if (!msgEl) return;
+    msgEl.textContent = msg;
+    msgEl.style.display = "block";
+    setTimeout(() => { msgEl.style.display = "none"; }, 3500);
+  }
+
+  renderBalance(balance);
+  loadWalletFromBackend();
+
+  async function handleTopUp(amount) {
+    const token = sessionStorage.getItem("payment_token");
+    if (!token) {
+      document.getElementById("loginModal").style.display = "flex";
+      notify("ℹ️ Vui lòng đăng nhập để nạp tiền vào ví!");
+      return;
+    }
+
+    if (activeRiderAccountId) {
+      try {
+        const updated = await topUpWallet(activeRiderAccountId, amount);
+        if (updated && typeof updated.balance === "number") {
+          renderBalance(updated.balance);
+          notify(`✅ Nạp thành công +${formatVnd(amount)} vào ví (MongoDB)!`);
+          return;
+        }
+      } catch (err) {
+        console.warn("Lỗi nạp ví BE, chuyển sang fallback:", err);
+      }
+    }
+
+    renderBalance(balance + amount);
+    notify(`✅ Đã nạp thành công +${formatVnd(amount)} vào ví!`);
+  }
+
+  document.getElementById("btnTopUp50k")?.addEventListener("click", () => handleTopUp(50000));
+  document.getElementById("btnTopUp100k")?.addEventListener("click", () => handleTopUp(100000));
+}
+
+setupAuthModal();
+initRiderWallet();

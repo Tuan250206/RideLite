@@ -18,6 +18,7 @@ using PaymentService.Domain.Common;
 using PaymentService.Infrastructure.Services;
 using PaymentService.Application.Factories;
 using PaymentService.Application.Processors;
+using PaymentService.Infrastructure.Sagas;
 using MassTransit;
 using PaymentService.Infrastructure.Messaging.Consumers;
 using PaymentService.Infrastructure.Messaging;
@@ -90,6 +91,7 @@ var mongoSettings = builder.Configuration
     .Get<MongoDbSettings>() ?? new MongoDbSettings();
 
 builder.Services.AddSingleton(mongoSettings);
+var mongoConnectionString = mongoSettings.ConnectionString;
 
 // ---- Observability (từ nhánh integration) ----
 builder.Logging.AddOpenTelemetry(options =>
@@ -110,7 +112,16 @@ builder.Services.AddOpenTelemetry()
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddRuntimeInstrumentation()
+        .AddMeter(PaymentMetrics.MeterName)
         .AddOtlpExporter());
+
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
 
 // Add services to the container.
 builder.Services.AddOpenApi();
@@ -141,6 +152,7 @@ builder.Services.AddSwaggerGen(options =>
 
 // ---- MongoDB ----
 builder.Services.AddSingleton<MongoDbContext>();
+builder.Services.AddSingleton<PaymentService.Infrastructure.Persistence.MongoDbContext>();
 
 // ---- Repositories ----
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
@@ -166,7 +178,7 @@ var rabbitMqPass = builder.Configuration["RabbitMQ:Password"] ?? "guest";
 
 builder.Services.AddMassTransit(x =>
 {
-    x.AddConsumer<TripCompletedConsumer>();
+    x.AddConsumer<ProcessPayoutConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -180,12 +192,25 @@ builder.Services.AddMassTransit(x =>
 
         cfg.ReceiveEndpoint("payment-service-trip-completed", e =>
         {
-            // TripService hiện phát TripCompletedEvent từ namespace TripService.Application.Events.
-            // Bind tay để nhận được message mà không phải sửa code bên TripService.
-            // Nếu sau này họ đổi về namespace SwiftRide.Events thì dòng này thành dư, không gây lỗi.
             e.Bind("urn:message:TripService.Application.Events:TripCompletedEvent");
-            e.ConfigureConsumer<TripCompletedConsumer>(context);
+            e.ConfigureSaga<TripPaymentState>(context);
         });
+        cfg.ReceiveEndpoint("payment-service-process-payout", e =>
+        {
+            e.ConfigureConsumer<ProcessPayoutConsumer>(context);
+        });
+        cfg.UseMessageRetry(r => r.Exponential(
+            retryLimit: 5, 
+            minInterval: TimeSpan.FromSeconds(1), 
+            maxInterval: TimeSpan.FromSeconds(30), 
+            intervalDelta: TimeSpan.FromSeconds(2)));
+    });
+    x.AddSagaStateMachine<TripPaymentSaga, TripPaymentState>()
+    .MongoDbRepository(r =>
+    {
+        r.Connection    = mongoConnectionString;
+        r.DatabaseName  = "SwiftRidePayment";
+        r.CollectionName = "TripPaymentSagas";
     });
 });
 
@@ -202,6 +227,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.MapGet("/health/live", () => Results.Ok(new { status = "Healthy" }));
 
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
