@@ -83,6 +83,7 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
             await _publishEndpoint.Publish(new DriverMatchedEvent
             {
                 TripId = message.TripId,
+                RiderId = message.RiderId.ToString(),
                 DriverId = driver.DriverId,
                 DriverName = driver.FullName,
                 Distance = (decimal)distanceKm,
@@ -98,6 +99,7 @@ public class TripCreatedConsumer : IConsumer<TripCreatedEvent>
             await _publishEndpoint.Publish(new NoDriverAvailableEvent
             {
                 TripId = message.TripId,
+                RiderId = message.RiderId.ToString(),
                 Distance = (decimal)distanceKm,
                 EstimatedTime = (decimal)estimatedMinutes,
                 FinalFare = finalFare

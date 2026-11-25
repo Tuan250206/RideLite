@@ -41,12 +41,19 @@ public class NoDriverAvailableConsumer : IConsumer<NoDriverAvailableEvent>
 
         trip.ClearDriverAssignment();
         trip.FailTrip(message.Reason);
+        trip.IncrementRetryCount();
+        trip.UpdatePricing(message.Distance, message.EstimatedTime, message.FinalFare);
+
         await _tripRepository.UpdateAsync(trip);
         await _tripRepository.SaveChangesAsync();
 
         _logger.LogInformation(
-            "Đã cập nhật chuyến {TripId} thành Failed: {Reason}",
+            "Đã cập nhật chuyến {TripId} thành Failed: {Reason} | Distance={Distance} | EstimatedTime={EstimatedTime} | FinalFare={FinalFare} | RetryCount={RetryCount}",
             message.TripId,
-            message.Reason);
+            message.Reason,
+            message.Distance,
+            message.EstimatedTime,
+            message.FinalFare,
+            trip.RetryCount);
     }
 }

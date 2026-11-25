@@ -1,13 +1,13 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-# Copy file solution và project cấu trúc trước để tận dụng cache restore
-COPY ["SwiftRide.sln", "./"]
-COPY ["src/MatchingService/MatchingService.csproj", "src/MatchingService/"]
-RUN dotnet restore "src/MatchingService/MatchingService.csproj"
-
-# Sau khi restore thành công mới copy toàn bộ mã nguồn còn lại
+# 1. Copy toàn bộ mã nguồn vào container trước khi restore
 COPY . .
+
+# 2. Thực hiện restore cho toàn bộ solution
+RUN dotnet restore "SwiftRide.sln"
+
+# 3. Chuyển đến thư mục MatchingService và tiến hành publish
 WORKDIR "/src/src/MatchingService"
 RUN dotnet publish "MatchingService.csproj" -c Release --no-restore -o /app/publish
 

@@ -35,18 +35,24 @@ services:
       retries: 10
     restart: unless-stopped
 
-  matching-mongodb:
-    image: mongo:7.0
-    container_name: swiftride-matching-mongodb
-    ports:
-      - "127.0.0.1:27018:27017"
+  trip-mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: swiftride-trip-mssql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${TRIP_SQL_PASSWORD:-Strong!Trip123}
     volumes:
-      - matching_mongodb_data:/data/db
+      - trip_mssql_data:/var/opt/mssql
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q \"SELECT 1\" >/dev/null || exit 1"
+        ]
       interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 30s
     restart: unless-stopped
 
   # TODO: PaymentService dùng MongoDB (payment-mongodb). Container postgres này hiện
@@ -77,6 +83,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__MongoDb: mongodb://trip-mongodb:27017
+      ConnectionStrings__DefaultConnection: "Server=trip-mssql,1433;Database=TripDb;User Id=sa;Password=${TRIP_SQL_PASSWORD:-Strong!Trip123};TrustServerCertificate=True;MultipleActiveResultSets=True"
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_USER:-swiftride}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD:-change-this-local-password}
@@ -86,6 +93,8 @@ services:
       - "127.0.0.1:5201:8080"
     depends_on:
       trip-mongodb:
+        condition: service_healthy
+      trip-mssql:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -98,7 +107,10 @@ services:
     container_name: swiftride-matching-service
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__MongoDb: mongodb://matching-mongodb:27017
+      ConnectionStrings__MongoDb: mongodb://trip-mongodb:27017
+      MongoDbSettings__ConnectionString: mongodb://trip-mongodb:27017
+      MongoDbSettings__DatabaseName: MatchDB
+      MongoDbSettings__DriversCollection: drivers
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_USER:-swiftride}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD:-change-this-local-password}
@@ -107,7 +119,7 @@ services:
     ports:
       - "127.0.0.1:5202:8080"
     depends_on:
-      matching-mongodb:
+      trip-mongodb:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -233,7 +245,7 @@ services:
 volumes:
   rabbitmq_data:
   trip_mongodb_data:
-  matching_mongodb_data:
+  trip_mssql_data:
   payment_mongodb_data:
   payment_postgres_data:
   prometheus_data:
