@@ -112,7 +112,7 @@ public class PaymentProcessingService : IPaymentService
         }
         // Tăng biến đếm và lưu lại
         payment.RetryCount++;
-        await _paymentRepo.UpdateStatusAsync(payment.PaymentId, "PENDING"); // hoặc cập nhật RetryCount
+        await _paymentRepo.IncrementRetryCountAsync(payment.PaymentId, payment.RetryCount);
 
         // Giao cho processor của phương thức xử lý: hỏi lại gateway về ĐÚNG giao dịch cũ,
         // không charge lại, không đổi token.

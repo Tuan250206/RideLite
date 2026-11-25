@@ -36,4 +36,5 @@ public interface IPaymentRepository
 
     // Rút event khỏi outbox sau khi publish thành công.
     Task RemovePendingEventAsync(Guid paymentId, Guid eventId, CancellationToken ct = default);
+    Task IncrementRetryCountAsync(Guid paymentId, int retryCount);
 }
