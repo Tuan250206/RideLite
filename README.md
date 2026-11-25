@@ -1,6 +1,8 @@
 # SwiftRide
 
-SwiftRide là project demo microservices dùng .NET, RabbitMQ, MongoDB, PostgreSQL và OpenTelemetry. Frontend hiện có là **Notification Center**: giao diện xem lịch sử thông báo và nhận toast realtime; chưa phải ứng dụng gọi xe đầy đủ cho hành khách/tài xế.
+SwiftRide là project demo microservices dùng .NET, RabbitMQ, MongoDB, SQL Server và OpenTelemetry. Hệ thống bao gồm backend microservices (Trip, Matching, Payment, Notification) cùng các frontend:
+- **Rider Web App (`frontend/`)**: Giao diện đặt xe cho hành khách, quản lý số dư Ví (Wallet), nạp tiền, chọn phương thức thanh toán (Ví / Thẻ) và xem hóa đơn cuốc xe.
+- **Notification Center**: Giao diện xem lịch sử thông báo và nhận toast realtime qua SignalR.
 
 ## Yêu cầu
 
@@ -34,9 +36,10 @@ Mở ứng dụng:
 | Thành phần | URL |
 | --- | --- |
 | Notification Center (frontend + Notification API) | <http://localhost:5206> |
-| Trip Service Swagger | <http://localhost:5201/swagger> |
-| Matching Service Swagger | <http://localhost:5202/swagger> |
-| Payment Service health | <http://localhost:5203/health/live> |
+| Rider Web App (Frontend đặt xe + Ví) | <http://localhost:5500/frontend/html/rider/index.html> (hoặc Live Server) |
+| Trip Service Swagger | <http://localhost:5002/swagger> (Docker: 5201) |
+| Matching Service Swagger | <http://localhost:5117/swagger> (Docker: 5202) |
+| Payment Service Swagger / Health | <http://localhost:5187/swagger> (Docker: 5203) |
 | RabbitMQ Management | <http://localhost:15672> |
 | Prometheus | <http://localhost:9090> |
 | Grafana dashboard | <http://localhost:3001/d/swiftride-observability/swiftride-observability> |
@@ -127,17 +130,6 @@ Health endpoints:
 
 ## Giới hạn của demo
 
-- Frontend hiện tập trung vào thông báo, lịch sử, trạng thái đã đọc và kết nối realtime; chưa có luồng đăng nhập thật, bản đồ/GPS tài xế hoặc giao diện đặt xe hoàn chỉnh.
-- Payment Service hiện là scaffold; health endpoint không đồng nghĩa với việc nghiệp vụ thanh toán đã được triển khai.
+- Frontend hiện đã có luồng đặt xe cơ bản, nạp tiền, quản lý ví và xem hóa đơn cuốc xe; chưa tích hợp bản đồ Google Maps / GPS realtime di chuyển của tài xế.
+- Xác thực đăng nhập hiện dùng cơ chế mô phỏng (Mock JWT Token) cho mục đích demo local.
 - Các cổng trên được bind vào loopback để dùng local. Không mở stack demo ra Internet nếu chưa bổ sung xác thực, phân quyền và cấu hình secret an toàn.
-
-## Còn thiếu
-Dashboard chưa có đủ các chỉ số trong PDF như tỷ lệ đặt chuyến thành công, thời gian matching và tỷ lệ thanh toán lỗi. Dashboard hiện tại ở swiftride.json.
-
-Chống xử lý trùng: Notification bỏ qua việc gửi lại khi ID thông báo đã được lưu. Các event sử dụng ID nghiệp vụ ổn định có thể được chống trùng khi phát lại.
-
-Kiểm tra lỗi và dead-letter: đã cấu hình retry và MassTransit chuyển message lỗi sang error queue; chưa diễn tập tình huống message lỗi nhiều lần hoặc có công cụ theo dõi/phát lại các message đó.
-
-Correlation xuyên luồng: đã có trace và correlation trong luồng Notification, nhưng chưa kiểm thử đầy đủ rằng một mã tương quan xuyên suốt từ API qua RabbitMQ đến mọi service.
-
-Dự tính thêm map để xem vị trí tài xế và người book trip
