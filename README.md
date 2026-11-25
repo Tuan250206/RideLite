@@ -122,9 +122,9 @@ docker compose config --quiet
 
 Health endpoints:
 
-- Trip: <http://localhost:5201/health/live>
-- Matching: <http://localhost:5202/health/live>
-- Payment: <http://localhost:5203/health/live>
+- Trip: <http://localhost:5002/health/live> (Docker: <http://localhost:5201/health/live>)
+- Matching: <http://localhost:5117/health/live> (Docker: <http://localhost:5202/health/live>)
+- Payment: <http://localhost:5187/health/live> (Docker: <http://localhost:5203/health/live>)
 - Notification liveness: <http://localhost:5206/health/live>
 - Notification readiness (MongoDB + RabbitMQ): <http://localhost:5206/health/ready>
 
