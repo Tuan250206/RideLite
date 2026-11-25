@@ -115,6 +115,14 @@ builder.Services.AddOpenTelemetry()
         .AddMeter(PaymentMetrics.MeterName)
         .AddOtlpExporter());
 
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
+
 // Add services to the container.
 builder.Services.AddOpenApi();
 
@@ -219,6 +227,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.MapGet("/health/live", () => Results.Ok(new { status = "Healthy" }));
 
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
