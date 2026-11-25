@@ -14,6 +14,7 @@ public class Payments
     public string IdempotencyKey { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public Guid RiderId { get; set; }                 // người trả tiền (event cần, hiện đang thiếu)
+    public int RetryCount { get; set; } = 0; // Đếm số lần đã thử lại
     public DateTime? UpdatedAt { get; set; }
     public List<PendingPaymentEvent> PendingEvents { get; set; } = new();
 }

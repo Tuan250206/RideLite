@@ -30,22 +30,11 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
 
     public PaymentMethod Method => PaymentMethod.CARD;
 
-    public async Task<PaymentResponseDto> ProcessAsync(
-        PaymentRequestDto request,
-        string idempotencyKey)
+    public async Task<ChargeOutcome> ChargeAsync(PaymentRequestDto request, string idempotencyKey)
     {
         if (string.IsNullOrWhiteSpace(request.PaymentToken))
-        {
-            throw new ArgumentException(
-                "Thanh toán bằng thẻ phải có payment token.");
-        }
+            throw new ArgumentException("Thanh toán bằng thẻ phải có payment token.");
 
-        decimal platformFee = request.Amount * SystemConstants.PlatformFeeRate;
-        decimal driverTripFare = request.Amount - platformFee;
-        decimal driverTotalReceive = driverTripFare + request.TipAmount;
-
-        // 1. Chiếm chỗ trước: tạo bản ghi PENDING giữ IdempotencyKey.
-        //    Chỉ request nào chiếm được mới có quyền gọi cổng thanh toán.
         var claim = new Payments
         {
             PaymentId = Guid.NewGuid(),
@@ -64,105 +53,90 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
             PendingEvents = new()
         };
 
-        bool claimed = await _paymentRepo.TryClaimPaymentAsync(claim);
-
-        if (!claimed)
+        if (!await _paymentRepo.TryClaimPaymentAsync(claim))
         {
-            // Có request khác đã chiếm chỗ -> trả bản ghi hiện có, KHÔNG gọi cổng thanh toán
-            var existing = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey);
-
-            if (existing == null)
-            {
-                throw new InvalidOperationException(
-                    "Không chiếm được giao dịch nhưng cũng không tìm thấy bản ghi.");
-            }
-
-            return new PaymentResponseDto(
-                existing.PaymentId,
-                existing.TripId,
-                existing.Amount,
-                existing.Status,
-                "Giao dịch đã được xử lý trước đó (Idempotent)."
-            );
+            var existing = await _paymentRepo.GetByIdempotencyKeyAsync(idempotencyKey)
+                ?? throw new InvalidOperationException("Không tìm thấy bản ghi thanh toán.");
+            if (existing.Status != "FAILED")
+                return new ChargeOutcome(existing.PaymentId, ChargeStatus.Charged, "Giao dịch đã được xử lý trước đó (Idempotent).");
+            if (!await _paymentRepo.TryReclaimFailedAsync(existing.PaymentId))
+                return new ChargeOutcome(existing.PaymentId, ChargeStatus.Pending, "Đang xử lý lại (Idempotent).");
+            existing.Status = "PENDING";
+            claim = existing;
         }
+        
+        var gatewayResult = await _paymentGateway.ChargeCardAsync(request.PaymentToken, claim.Amount);
 
-        // 2. Đã chiếm được chỗ -> giờ mới gọi cổng thanh toán
-        var gatewayResult = await _paymentGateway.ChargeCardAsync(
-            request.PaymentToken,
-            claim.Amount);
-
-        // 2a. Thất bại -> cập nhật FAILED, KHÔNG cộng tiền, KHÔNG ghi ledger
         if (gatewayResult.Status == PaymentGatewayStatus.FAILED)
         {
-            // Đổi trạng thái + ghi event vào outbox trong CÙNG một lệnh ghi.
-            await _paymentRepo.UpdateStatusWithEventAsync(
-                claim.PaymentId,
-                "FAILED",
+            await _paymentRepo.UpdateStatusWithEventAsync(claim.PaymentId, "FAILED",
                 PaymentEventFactory.ForFailed(claim, "Thanh toán qua thẻ ngân hàng thất bại."),
                 gatewayResult.GatewayTransactionId);
-
-            return new PaymentResponseDto(
-                claim.PaymentId,
-                claim.TripId,
-                claim.Amount,
-                "FAILED",
-                "Thanh toán qua thẻ ngân hàng thất bại."
-            );
+            return new ChargeOutcome(claim.PaymentId, ChargeStatus.Failed,
+                "Thanh toán qua thẻ ngân hàng thất bại.");
         }
 
-        // 2b. Đang xử lý -> cập nhật PENDING kèm mã giao dịch, KHÔNG cộng tiền
         if (gatewayResult.Status == PaymentGatewayStatus.PENDING)
         {
-            await _paymentRepo.UpdateGatewayResultAsync(
-                claim.PaymentId,
-                "PENDING",
+            await _paymentRepo.UpdateGatewayResultAsync(claim.PaymentId, "PENDING",
                 gatewayResult.GatewayTransactionId);
-
-            return new PaymentResponseDto(
-                claim.PaymentId,
-                claim.TripId,
-                claim.Amount,
-                "PENDING",
-                "Giao dịch đang được xử lý (PENDING). Vui lòng xác nhận lại sau."
-            );
+            return new ChargeOutcome(claim.PaymentId, ChargeStatus.Pending,
+                "Giao dịch đang được xử lý (PENDING).");
         }
 
-        // 2c. Thành công -> chia tiền + ghi sổ cái, rồi cập nhật SUCCESS
-        await CreditDriverAndPlatformAsync(
-            claim,
-            driverTripFare,
-            driverTotalReceive,
-            platformFee);
-
-        await _paymentRepo.UpdateStatusWithEventAsync(
-            claim.PaymentId,
-            "SUCCESS",
-            PaymentEventFactory.ForSuccess(claim),
+        await _paymentRepo.UpdateGatewayResultAsync(claim.PaymentId, "CHARGED",
             gatewayResult.GatewayTransactionId);
 
-        return new PaymentResponseDto(
-            claim.PaymentId,
-            claim.TripId,
-            claim.Amount,
-            "SUCCESS",
-            "Thanh toán qua thẻ thành công."
-        );
+        return new ChargeOutcome(claim.PaymentId, ChargeStatus.Charged, "Đã charge thẻ.");
     }
 
-    // Xử lý lại giao dịch đang PENDING: hỏi lại gateway về ĐÚNG giao dịch cũ,
-    // không charge lại, không đổi token.
+    // Bước 2 dùng CHUNG logic với ResolvePendingAsync (đã có sẵn hàm private
+    // CreditDriverAndPlatformAsync) -> tận dụng lại, đừng viết lại.
+    public async Task<PayoutOutcome> PayoutAsync(Guid paymentId)
+    {
+        var payment = await _paymentRepo.GetByIdAsync(paymentId)
+            ?? throw new KeyNotFoundException("Không tìm thấy giao dịch thanh toán.");
+
+        if (payment.Status != "CHARGED")
+            throw new InvalidOperationException($"Giao dịch không ở CHARGED (đang {payment.Status}).");
+
+        decimal platformFee        = payment.FareAmount * SystemConstants.PlatformFeeRate;
+        decimal driverTripFare     = payment.FareAmount - platformFee;
+        decimal driverTotalReceive = driverTripFare + payment.TipAmount;
+
+        await CreditDriverAndPlatformAsync(payment, driverTripFare, driverTotalReceive, platformFee);
+
+        await _paymentRepo.UpdateStatusWithEventAsync(
+            paymentId, "SUCCESS", PaymentEventFactory.ForSuccess(payment));
+
+        return new PayoutOutcome(paymentId, "SUCCESS", "Thanh toán qua thẻ thành công.");
+    }
+
+    // Bù trừ CARD = gọi lại cổng thẻ để hoàn tiền.
+    public async Task CompensateChargeAsync(Guid paymentId)
+    {
+        var payment = await _paymentRepo.GetByIdAsync(paymentId)
+            ?? throw new KeyNotFoundException("Không tìm thấy giao dịch thanh toán.");
+
+        if (payment.Status != "CHARGED") return;
+
+        var ok = await _paymentGateway.RefundCardAsync(payment.PaymentId, payment.Amount);
+        if (!ok) throw new InvalidOperationException("Cổng thẻ hoàn tiền thất bại.");
+
+        await _paymentRepo.UpdateStatusWithEventAsync(
+            paymentId, "REFUNDED", PaymentEventFactory.ForRefunded(payment));
+    }
+
+        // 👉 TRIỂN KHAI ResolvePendingAsync CỦA INTERFACE (Dùng khi retry)
     public async Task<PaymentResponseDto> ResolvePendingAsync(Payments payment)
     {
         if (string.IsNullOrEmpty(payment.GatewayTransactionId))
         {
-            throw new InvalidOperationException(
-                "Giao dịch thiếu mã tham chiếu của cổng thanh toán.");
+            throw new InvalidOperationException("Giao dịch thẻ không có mã tham chiếu của cổng thanh toán.");
         }
 
-        var gatewayResult = await _paymentGateway.GetChargeStatusAsync(
-            payment.GatewayTransactionId);
+        var gatewayResult = await _paymentGateway.GetChargeStatusAsync(payment.GatewayTransactionId);
 
-        // 1. Vẫn đang xử lý -> giữ nguyên PENDING, chưa chia tiền
         if (gatewayResult.Status == PaymentGatewayStatus.PENDING)
         {
             return new PaymentResponseDto(
@@ -174,7 +148,6 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
             );
         }
 
-        // 2. Thất bại -> chuyển FAILED, không chia tiền, không ghi ledger
         if (gatewayResult.Status == PaymentGatewayStatus.FAILED)
         {
             await _paymentRepo.UpdateStatusWithEventAsync(
@@ -191,16 +164,11 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
             );
         }
 
-        // 3. Thành công -> giờ mới chia tiền + ghi ledger + chuyển SUCCESS
         decimal platformFee = payment.FareAmount * SystemConstants.PlatformFeeRate;
         decimal driverTripFare = payment.FareAmount - platformFee;
         decimal driverTotalReceive = driverTripFare + payment.TipAmount;
 
-        await CreditDriverAndPlatformAsync(
-            payment,
-            driverTripFare,
-            driverTotalReceive,
-            platformFee);
+        await CreditDriverAndPlatformAsync(payment, driverTripFare, driverTotalReceive, platformFee);
 
         await _paymentRepo.UpdateStatusWithEventAsync(
             payment.PaymentId,
@@ -216,28 +184,22 @@ public sealed class CardPaymentProcessor : IPaymentMethodProcessor
         );
     }
 
-    // Dùng chung cho luồng thanh toán thẻ thành công ban đầu VÀ luồng retry:
-    // cộng tiền vào ví tài xế/sàn + ghi sổ cái.
+    // HÀM PHỤ DÙNG CHUNG CHO PayoutAsync VÀ ResolvePendingAsync
     private async Task CreditDriverAndPlatformAsync(
         Payments payment,
         decimal driverTripFare,
         decimal driverTotalReceive,
         decimal platformFee)
     {
-        var driverAccount = await _paymentAccountRepo.GetByOwnerIdAsync(payment.DriverId);
-        if (driverAccount == null)
-            throw new KeyNotFoundException("Không tìm thấy tài khoản ví của tài xế.");
+        var driverAccount = await _paymentAccountRepo.GetByOwnerIdAsync(payment.DriverId)
+            ?? throw new KeyNotFoundException("Không tìm thấy tài khoản ví của tài xế.");
 
-        var systemAccount = await _paymentAccountRepo.GetByOwnerIdAsync(SystemConstants.SystemOwnerId);
-        if (systemAccount == null)
-            throw new KeyNotFoundException("Không tìm thấy tài khoản ví hệ thống của sàn.");
+        var systemAccount = await _paymentAccountRepo.GetByOwnerIdAsync(SystemConstants.SystemOwnerId)
+            ?? throw new KeyNotFoundException("Không tìm thấy tài khoản ví hệ thống của sàn.");
 
-        // Cộng tiền vào ví tài xế và sàn bằng $inc: không đọc số dư trước nên
-        // nhiều giao dịch đồng thời không ghi đè lên nhau.
         await _paymentAccountRepo.CreditAsync(driverAccount.AccountId, driverTotalReceive);
         await _paymentAccountRepo.CreditAsync(systemAccount.AccountId, platformFee);
 
-        // Ghi sổ cái:
         // 1. Cước xe vào ví tài xế (80%)
         await _ledgerRepo.AddLedgerEntryAsync(new LedgerEntries
         {

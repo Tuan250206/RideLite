@@ -55,6 +55,24 @@
             </button>
         </div>
 
+        <!-- 👉 C. KHUNG HÓA ĐƠN VÀ TRẠNG THÁI THANH TOÁN (THÊM MỚI) -->
+        <div id="receiptSection" style="display: none; margin-bottom: 15px; padding: 18px 20px; border-radius: 8px; background: #f0fdf4; border: 1px solid #bbf7d0; box-shadow: 0 2px 6px rgba(0,0,0,0.05);">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #dcfce7; padding-bottom:10px; margin-bottom:12px;">
+                <h3 style="margin: 0; font-size: 18px; color: #166534; display:flex; align-items:center; gap:6px;">
+                    🧾 Hóa đơn thanh toán
+                </h3>
+                <span id="paymentStatusBadge" style="background:#22c55e; color:white; font-size:12px; font-weight:bold; padding:4px 10px; border-radius:12px;">
+                    ✅ ĐÃ THANH TOÁN
+                </span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:14px; color:#1e293b;">
+                <div><strong>Phương thức:</strong> <span id="receiptMethod">Ví SwiftRide (WALLET)</span></div>
+                <div><strong>Số tiền:</strong> <span id="receiptFare" style="color:#16a34a; font-weight:bold; font-size:16px;">0 ₫</span></div>
+                <div><strong>Thời gian:</strong> <span id="receiptTime">Vừa xong</span></div>
+                <div><strong>Mã giao dịch:</strong> <span id="receiptId" style="font-family:monospace; font-size:12px; color:#64748b;">---</span></div>
+            </div>
+        </div>
+
         <!-- 👉 KHUNG ĐÁNH GIÁ TÀI XẾ (THÊM MỚI) -->
         <div id="ratingSection" style="display: none; margin-bottom: 15px; padding: 15px; border: 1px solid #ddd; border-radius: 6px; background-color: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
             <h3 style="margin-top: 0; font-size: 18px; color: #2c3e50;">⭐ Đánh giá tài xế</h3>

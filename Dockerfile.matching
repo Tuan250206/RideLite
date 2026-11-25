@@ -9,7 +9,7 @@ RUN dotnet restore "src/MatchingService/MatchingService.csproj"
 # Sau khi restore thành công mới copy toàn bộ mã nguồn còn lại
 COPY . .
 WORKDIR "/src/src/MatchingService"
-RUN dotnet publish "MatchingService.csproj" -c Release --no-restore -o /app/publish
+RUN dotnet publish "MatchingService.csproj" -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

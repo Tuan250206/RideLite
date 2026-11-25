@@ -1,20 +1,23 @@
 using PaymentService.Application.DTOs;
+using PaymentService.Application.Models;
 using PaymentService.Domain.Entities;
 using PaymentService.Domain.Enums;
 
 namespace PaymentService.Application.Processors;
 
-// Mỗi phương thức thanh toán (WALLET / CARD) là một "sản phẩm" cụ thể
-// do PaymentMethodProcessorFactory tạo ra.
 public interface IPaymentMethodProcessor
 {
     PaymentMethod Method { get; }
 
-    // Thanh toán mới cho một chuyến đi.
-    Task<PaymentResponseDto> ProcessAsync(
-        PaymentRequestDto request,
-        string idempotencyKey);
+    // BƯỚC 1: giữ chỗ + lấy tiền khỏi người trả (ví rider HOẶC cổng thẻ)
+    Task<ChargeOutcome> ChargeAsync(PaymentRequestDto request, string idempotencyKey);
 
-    // Xử lý lại giao dịch đang PENDING (dùng cho endpoint retry).
+    // BƯỚC 2: trả tiền cho tài xế + sàn, ghi ledger, chốt SUCCESS
+    Task<PayoutOutcome> PayoutAsync(Guid paymentId);
+
+    // BÙ TRỪ cho BƯỚC 1: trả tiền về người trả
+    Task CompensateChargeAsync(Guid paymentId);
+
+    // giữ nguyên cho endpoint retry
     Task<PaymentResponseDto> ResolvePendingAsync(Payments payment);
 }

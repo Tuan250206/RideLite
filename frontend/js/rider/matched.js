@@ -62,6 +62,33 @@ async function loadMatchedTrip() {
             heading.textContent = "Chuyến đi đã hoàn thành";
             cancelButton.disabled = true;
             cancelButton.hidden = true;
+
+            // 👉 C. Hiển thị thông tin Hóa đơn thanh toán
+            const receiptSection = document.getElementById("receiptSection");
+            if (receiptSection) {
+                receiptSection.style.display = "block";
+                const method = trip.paymentMethod || localStorage.getItem("selectedPaymentMethod") || "WALLET";
+                const fareFormatted = new Intl.NumberFormat("vi-VN", {
+                    style: "currency",
+                    currency: "VND",
+                    maximumFractionDigits: 0
+                }).format(Number(trip.finalFare) || 0);
+
+                document.getElementById("receiptMethod").textContent = 
+                    method === "CARD" ? "💳 Thẻ ngân hàng / Visa (CARD)" : "💳 Ví SwiftRide (WALLET)";
+                document.getElementById("receiptFare").textContent = fareFormatted;
+                document.getElementById("receiptTime").textContent = new Date().toLocaleTimeString("vi-VN");
+                document.getElementById("receiptId").textContent = trip.tripId;
+
+                // Nếu thanh toán bằng ví, trừ tiền ví Rider trong bộ nhớ giao diện
+                const paidKey = `trip_paid_${trip.tripId}`;
+                if (method === "WALLET" && !localStorage.getItem(paidKey) && Number(trip.finalFare) > 0) {
+                    let currentBal = Number(localStorage.getItem("riderWalletBalance") || 250000);
+                    currentBal = Math.max(0, currentBal - Number(trip.finalFare));
+                    localStorage.setItem("riderWalletBalance", currentBal);
+                    localStorage.setItem(paidKey, "true");
+                }
+            }
         } else {
             heading.textContent = "🎉 Tài xế đã nhận chuyến đi của bạn!";
             cancelButton.disabled = false;

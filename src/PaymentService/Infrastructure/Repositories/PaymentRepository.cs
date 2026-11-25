@@ -137,4 +137,12 @@ public class PaymentRepository : IPaymentRepository
             Builders<Payments>.Update.PullFilter(p => p.PendingEvents, e => e.EventId == eventId),
             cancellationToken: ct);
     }
+    public async Task IncrementRetryCountAsync(Guid paymentId, int retryCount)
+    {
+        var filter = Builders<Payments>.Filter.Eq(p => p.PaymentId, paymentId);
+        var update = Builders<Payments>.Update
+            .Set(p => p.RetryCount, retryCount)
+            .Set(p => p.UpdatedAt, DateTime.UtcNow);
+        await _collection.UpdateOneAsync(filter, update);
+    }
 }

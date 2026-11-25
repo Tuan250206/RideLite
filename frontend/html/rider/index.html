@@ -9,14 +9,34 @@
 </head>
 <body>
   <main class="container booking-container">
-    <nav class="page-nav" aria-label="Điều hướng">
-      <span class="page-nav-current">Người đi xe</span>
-      <a href="../home.html">Chọn khu vực</a>
+    <nav class="page-nav" aria-label="Điều hướng" style="display:flex; align-items:center; justify-content:space-between;">
+      <div>
+        <span class="page-nav-current">Người đi xe</span>
+        <a href="../home.html">Chọn khu vực</a>
+      </div>
+      <button id="authBtn" type="button" style="background:#2563eb; color:white; border:none; padding:6px 12px; border-radius:5px; font-size:13px; font-weight:bold; cursor:pointer;">
+        🔑 Đăng nhập
+      </button>
     </nav>
 
     <p class="eyebrow">SWIFTRIDE · RIDER</p>
     <h1>Đặt chuyến đi</h1>
     <p class="subtitle">Lấy vị trí GPS và chọn loại xe bạn cần.</p>
+
+    <!-- 👉 A. THÔNG TIN VÍ RIDER & NẠP TIỀN -->
+    <div class="wallet-card" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; padding: 18px 20px; border-radius: 10px; margin-bottom: 22px; box-shadow: 0 4px 12px rgba(0,0,0,0.12);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <span style="font-size:12px; opacity:0.85; text-transform:uppercase; letter-spacing:0.5px;">💳 Ví điện tử SwiftRide</span>
+          <div id="walletBalance" style="font-size:24px; font-weight:bold; margin-top:4px;">200.000 ₫</div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="btnTopUp50k" style="background:#27ae60; color:white; border:none; padding:8px 14px; border-radius:6px; font-weight:bold; cursor:pointer; font-size:13px; transition:0.2s;">+50.000 ₫</button>
+          <button type="button" id="btnTopUp100k" style="background:#2ecc71; color:white; border:none; padding:8px 14px; border-radius:6px; font-weight:bold; cursor:pointer; font-size:13px; transition:0.2s;">+100.000 ₫</button>
+        </div>
+      </div>
+      <div id="walletStatusMsg" style="font-size:12px; margin-top:8px; display:none; color:#f1c40f;"></div>
+    </div>
 
     <div class="form-group">
       <label for="pickupAddress">Điểm đón</label>
@@ -55,8 +75,38 @@
       </select>
     </div>
 
+    <!-- 👉 B. CHỌN PHƯƠNG THỨC THANH TOÁN -->
+    <div class="form-group">
+      <label for="paymentMethodSelect">Phương thức thanh toán</label>
+      <select id="paymentMethodSelect" required>
+        <option value="WALLET" selected>💳 Ví điện tử SwiftRide (Trừ tiền ví)</option>
+        <option value="CARD">💳 Thẻ ngân hàng / Thẻ quốc tế (CARD)</option>
+      </select>
+    </div>
+
     <button id="bookTripButton" class="btn-primary" type="button">Đặt xe</button>
     <p id="status" class="status"></p>
+
+    <!-- 👉 MODAL ĐĂNG NHẬP PAYMENT -->
+    <div id="loginModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9999; justify-content:center; align-items:center;">
+      <div style="background:white; border-radius:10px; padding:24px; width:340px; box-shadow:0 10px 25px rgba(0,0,0,0.25);">
+        <h3 style="margin-top:0; color:#1e293b; font-size:18px;">🔑 Đăng nhập Payment</h3>
+        <p style="font-size:13px; color:#64748b; margin-bottom:16px;">Đăng nhập để nhận JWT Token kết nối ví thật.</p>
+        <div style="margin-bottom:12px;">
+          <label style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px; color:#334155;">Email</label>
+          <input id="loginEmail" type="email" value="rider@swiftride.com" style="width:100%; padding:9px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box; font-size:14px;">
+        </div>
+        <div style="margin-bottom:16px;">
+          <label style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px; color:#334155;">Mật khẩu</label>
+          <input id="loginPassword" type="password" value="123456" style="width:100%; padding:9px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box; font-size:14px;">
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button id="closeLoginModal" type="button" style="padding:8px 14px; border:1px solid #cbd5e1; background:#f1f5f9; border-radius:6px; cursor:pointer; font-size:13px;">Đóng</button>
+          <button id="submitLoginBtn" type="button" style="padding:8px 16px; background:#2563eb; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer; font-size:13px;">Đăng nhập</button>
+        </div>
+        <div id="loginErrorMsg" style="color:#ef4444; font-size:12px; margin-top:10px; display:none;"></div>
+      </div>
+    </div>
   </main>
 
   <script src="../../js/shared/api.js"></script>
