@@ -5,6 +5,8 @@ using MatchingService.Domain.Models;
 using MatchingService.Domain.Services;
 using MatchingService.Domain.Strategies;
 using Microsoft.AspNetCore.Mvc;
+using MatchingService.DTOs;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace PricingService.Tests.Api;
 
@@ -16,7 +18,7 @@ public sealed class PricingControllerTests
         var controller = CreateController(PricingConfig.Create(
             "cfg", 100m, 20m, 1m, 10m, 0m, 0.1m, DateTimeOffset.UtcNow));
 
-        var action = await controller.QuotePrice(new QuoteRequest(2m, 3m), CancellationToken.None);
+        var action = await controller.QuotePrice(new QuoteHttpRequest { DistanceKm = 2m, EstimatedTimeMinutes = 3m }, CancellationToken.None);
 
         var ok = Assert.IsType<OkObjectResult>(action);
         var response = Assert.IsType<QuoteResult>(ok.Value);
@@ -28,9 +30,9 @@ public sealed class PricingControllerTests
     {
         var controller = CreateController(null);
 
-        var action = await controller.QuotePrice(new QuoteRequest(0m, 0m), CancellationToken.None);
+        var action = await controller.QuotePrice(new QuoteHttpRequest { DistanceKm = 0m, EstimatedTimeMinutes = 0m }, CancellationToken.None);
 
-        Assert.IsType<BadRequestObjectResult>(action);
+        Assert.Equal(400, Assert.IsType<ObjectResult>(action).StatusCode);
     }
 
     private static PricingController CreateController(PricingConfig? config)
@@ -39,7 +41,7 @@ public sealed class PricingControllerTests
         var resolver = new PricingStrategyResolver(new IPricingStrategy[] { new StandardPricingStrategy() });
         var service = new QuotePricingService(repository, resolver, new RoundingPolicy(),
             TimeProvider.System, "Standard");
-        return new PricingController(service);
+        return new PricingController(service, NullLogger<PricingController>.Instance);
     }
 
     private sealed class FakeRepository(PricingConfig? config) : IPricingConfigRepository

@@ -46,6 +46,7 @@ builder.Services.Configure<MongoDbSettings>(
 builder.Services.AddSingleton<IMongoDatabase>(sp =>
 {
     var settings = builder.Configuration.GetSection("MongoDbSettings").Get<MongoDbSettings>();
+    if (settings is null) throw new InvalidOperationException("MongoDbSettings is required.");
     var client = new MongoClient(settings.ConnectionString);
     return client.GetDatabase(settings.DatabaseName);
 });
@@ -56,7 +57,10 @@ builder.Services.AddSingleton<IMatchingAttemptService, MatchingAttemptService>()
 
 // --- ĐĂNG KÝ CÁC THÀNH PHẦN PRICING ---
 builder.Services.AddSingleton<IPricingConfigRepository>(sp => 
-    new MongoPricingConfigRepository(sp.GetRequiredService<IMongoDatabase>(), "PricingConfigs"));
+    new MongoPricingConfigRepository(
+        sp.GetRequiredService<IMongoDatabase>(),
+        builder.Configuration["Pricing:Mongo:CollectionName"] ?? "PricingConfigs",
+        TimeSpan.FromSeconds(builder.Configuration.GetValue("Pricing:Mongo:TimeoutSeconds", 5))));
 
 // Đăng ký các chiến lược tính giá (Strategy Pattern)
 builder.Services.AddSingleton<IPricingStrategy, StandardPricingStrategy>();
@@ -68,12 +72,15 @@ builder.Services.AddSingleton<RoundingPolicy>(_ => new RoundingPolicy(2, Midpoin
 builder.Services.AddSingleton(TimeProvider.System);
 
 // Đăng ký QuotePricingService với chiến lược mặc định là "Standard"
+var defaultPricingStrategy = builder.Configuration["Pricing:DefaultStrategy"] ?? "Standard";
+if (!new[] { "Standard", "Surge", "Promo" }.Contains(defaultPricingStrategy, StringComparer.OrdinalIgnoreCase))
+    throw new InvalidOperationException("Pricing:DefaultStrategy must be Standard, Surge or Promo.");
 builder.Services.AddTransient<QuotePricingService>(sp => new QuotePricingService(
     sp.GetRequiredService<IPricingConfigRepository>(),
     sp.GetRequiredService<IPricingStrategyResolver>(),
     sp.GetRequiredService<RoundingPolicy>(),
     sp.GetRequiredService<TimeProvider>(),
-    "Standard"
+    defaultPricingStrategy
 ));
 // ----------------------------------------
 
